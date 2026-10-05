@@ -4,6 +4,7 @@ namespace App\Services;
 
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
+use PhpOffice\PhpWord\Settings;
 use RuntimeException;
 
 class SongLyricsDocxRenderer
@@ -12,6 +13,25 @@ class SongLyricsDocxRenderer
      * @param  list<array{tag: ?string, heading: ?string, lines: list<string>}>  $sections
      */
     public function render(
+        string $outputDocxPath,
+        string $songTitle,
+        ?string $metadata,
+        array $sections,
+    ): void {
+        $previousEscaping = Settings::isOutputEscapingEnabled();
+        Settings::setOutputEscapingEnabled(true);
+
+        try {
+            $this->writeDocument($outputDocxPath, $songTitle, $metadata, $sections);
+        } finally {
+            Settings::setOutputEscapingEnabled($previousEscaping);
+        }
+    }
+
+    /**
+     * @param  list<array{tag: ?string, heading: ?string, lines: list<string>}>  $sections
+     */
+    private function writeDocument(
         string $outputDocxPath,
         string $songTitle,
         ?string $metadata,

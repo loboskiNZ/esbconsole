@@ -163,6 +163,35 @@ LYRICS;
         Storage::disk('media')->assertExists($asset->storage_reference);
     }
 
+    public function test_ampersands_and_angle_brackets_in_lyrics_stay_valid_docx_xml(): void
+    {
+        $director = $this->createDirectorUser();
+        $song = $this->seedSong('Ampersand Lyrics Song');
+        $song->update([
+            'lyrics' => "{call & response}\nGUY: a < b & c > d\nGIRL: still here",
+        ]);
+
+        $this->actingAs($director)->post(route('songs.lyrics.pdf', $song), [
+            '_token' => session()->token(),
+        ])
+            ->assertRedirect(route('songs.edit', $song))
+            ->assertSessionHas('lyrics_pdf_generated', true);
+
+        $documentXml = $this->docxDocumentXml(FakeDocxToPdfConverter::$lastDocxContents);
+        $this->assertStringContainsString('CALL &amp; RESPONSE', $documentXml);
+        $this->assertStringContainsString('a &lt; b &amp; c &gt; d', $documentXml);
+        $this->assertStringNotContainsString('CALL & RESPONSE', $documentXml);
+
+        $previous = libxml_use_internal_errors(true);
+        $parsed = simplexml_load_string($documentXml);
+        $errors = libxml_get_errors();
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        $this->assertNotFalse($parsed);
+        $this->assertSame([], $errors);
+    }
+
     public function test_braces_inside_lyric_lines_remain_in_pdf_body(): void
     {
         $director = $this->createDirectorUser();
