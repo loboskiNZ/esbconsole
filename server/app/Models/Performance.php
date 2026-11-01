@@ -95,6 +95,14 @@ class Performance extends Model
     }
 
     /**
+     * @return HasOne<PerformanceProfit, $this>
+     */
+    public function recordedProfit(): HasOne
+    {
+        return $this->hasOne(PerformanceProfit::class);
+    }
+
+    /**
      * @return HasMany<GuestListEntry, $this>
      */
     public function guestListEntries(): HasMany

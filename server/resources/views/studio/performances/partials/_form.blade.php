@@ -61,6 +61,31 @@
     </div>
 
     <div>
+        <label class="esb-portal__label mb-2 block" for="performance-profit">Profit</label>
+        <input
+            id="performance-profit"
+            name="profit"
+            type="text"
+            inputmode="decimal"
+            class="esb-portal__input"
+            value="{{ old('profit', ($performance?->relationLoaded('recordedProfit') && $performance->recordedProfit && (int) $performance->recordedProfit->amount_minor > 0) ? \App\Support\Money::toDecimal((int) $performance->recordedProfit->amount_minor, (string) $performance->recordedProfit->currency) : '') }}"
+        >
+        <p class="esb-studio__field-hint mt-1">What is left after expenses. Available musicians share this equally from the performance date.</p>
+    </div>
+
+    <div>
+        <label class="esb-portal__label mb-2 block" for="performance-profit-currency">Currency</label>
+        <input
+            id="performance-profit-currency"
+            name="profit_currency"
+            type="text"
+            maxlength="3"
+            class="esb-portal__input"
+            value="{{ old('profit_currency', ($performance?->relationLoaded('recordedProfit') ? $performance->recordedProfit?->currency : null) ?? 'NZD') }}"
+        >
+    </div>
+
+    <div>
         <label class="esb-portal__label mb-2 block" for="performance-date">Date</label>
         <input
             id="performance-date"

@@ -95,6 +95,12 @@
                         <dt>Date</dt>
                         <dd>{{ $performance->formattedPerformanceDate() }}</dd>
                     </div>
+                    @isset($profitLabel)
+                        <div>
+                            <dt>Profit</dt>
+                            <dd>{{ $profitLabel }}</dd>
+                        </div>
+                    @endisset
                     <div>
                         <dt>Prep time</dt>
                         <dd>{{ $performance->formattedTime($performance->prep_time) }}</dd>

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Performance;
+use App\Models\PerformanceProfit;
 use App\Models\Show;
 use App\Models\User;
 use App\Services\StudioPerformanceService;
@@ -334,6 +335,41 @@ class StudioPerformancesTest extends TestCase
         $performance->refresh();
         $this->assertSame(Performance::STATUS_CANCELLED, $performance->status);
         $this->assertSame('Original Venue', $performance->location_name);
+    }
+
+    public function test_director_records_profit_on_the_performance(): void
+    {
+        $director = $this->createDirectorUser();
+        $show = $this->seedShow(['name' => 'Profit Show']);
+        $performance = $this->seedPerformance($show, [
+            'location_name' => 'Town Hall',
+            'performance_date' => '2026-08-01',
+        ]);
+
+        $this->actingAs($director)->get(route('studio.performances.edit', $performance))
+            ->assertOk()
+            ->assertSee('Profit', false)
+            ->assertSee('What is left after expenses', false);
+
+        $this->actingAs($director)
+            ->put(route('studio.performances.update', $performance), $this->performancePayload($show, [
+                'location_name' => 'Town Hall',
+                'profit' => '150.50',
+                'profit_currency' => 'eur',
+            ]))
+            ->assertRedirect(route('studio.performances.show', $performance));
+
+        $profit = PerformanceProfit::query()->where('performance_id', $performance->id)->firstOrFail();
+        $this->assertSame(15050, (int) $profit->amount_minor);
+        $this->assertSame('EUR', $profit->currency);
+
+        $this->actingAs($director)->get(route('studio.performances.show', $performance))
+            ->assertOk()
+            ->assertSee('150.50 EUR', false);
+
+        $this->actingAs($director)->get(route('studio.performances.edit', $performance))
+            ->assertOk()
+            ->assertSee('150.50', false);
     }
 
     public function test_performance_appears_in_performances_list(): void

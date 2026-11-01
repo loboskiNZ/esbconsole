@@ -10,7 +10,7 @@
     <main class="esb-studio__shell relative z-10 flex min-h-dvh w-full flex-col">
         @include('studio.partials._chrome-header', [
             'pageTitle' => 'Account',
-            'pageLead' => 'After a performance, its paid ticket sales are divided equally between the musicians who are available.',
+            'pageLead' => 'After a performance, the profit entered for it is divided equally between the musicians who are available.',
             'breadcrumbs' => [
                 ['label' => 'Studio', 'url' => route('studio')],
                 ['label' => 'Account'],
@@ -67,7 +67,7 @@
                     <h2 id="studio-account-shares" class="esb-studio__card-title">Performances</h2>
 
                     @if ($summary['shares'] === [])
-                        <p class="esb-studio__card-body mt-3">No share yet. Your share appears on the day of a performance you are available for, once tickets have been paid.</p>
+                        <p class="esb-studio__card-body mt-3">No share yet. Your share appears on the day of a performance you are available for, once a profit has been entered.</p>
                     @else
                         <div class="esb-studio__users-table-wrap mt-3">
                             <table class="esb-studio__users-table">

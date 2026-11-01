@@ -2,13 +2,16 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesPerformanceProfit;
 use App\Models\Performance;
-use App\Models\Show;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreStudioPerformanceRequest extends FormRequest
 {
+    use ValidatesPerformanceProfit;
+
     public function authorize(): bool
     {
         return $this->user()?->isDirector() ?? false;
@@ -37,7 +40,15 @@ class StoreStudioPerformanceRequest extends FormRequest
             'performance_duration_minutes' => ['nullable', 'integer', 'min:1', 'max:1440'],
             'packup_time' => ['nullable', 'date_format:H:i'],
             'briefing_notes' => ['nullable', 'string', 'max:5000'],
+            ...$this->performanceProfitRules(),
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $this->validatePerformanceProfit($validator);
+        });
     }
 
     /**
@@ -53,6 +64,8 @@ class StoreStudioPerformanceRequest extends FormRequest
      *     performance_duration_minutes: int|null,
      *     packup_time: string|null,
      *     briefing_notes: string|null,
+     *     profit_amount_minor: int|null,
+     *     profit_currency: string|null,
      * }
      */
     public function validatedPayload(): array
@@ -73,6 +86,7 @@ class StoreStudioPerformanceRequest extends FormRequest
                 : null,
             'packup_time' => $validated['packup_time'] ?? null,
             'briefing_notes' => $validated['briefing_notes'] ?? null,
+            ...$this->profitPayload(),
         ];
     }
 }

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Performance;
 use App\Models\PerformanceAssignment;
+use App\Models\PerformanceProfit;
 use App\Models\Show;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class StudioPerformanceService
@@ -73,6 +75,8 @@ class StudioPerformanceService
      *     performance_duration_minutes?: int|null,
      *     packup_time?: string|null,
      *     briefing_notes?: string|null,
+     *     profit_amount_minor?: int|null,
+     *     profit_currency?: string|null,
      * }  $payload
      */
     public function createPerformance(array $payload, ?int $bandId = null): Performance
@@ -81,7 +85,7 @@ class StudioPerformanceService
         $show = $this->shows->showForPortal((int) $payload['show_id'], $bandId);
         $locationName = trim($payload['location_name']);
 
-        return Performance::query()->create([
+        $performance = Performance::query()->create([
             'public_id' => (string) Str::uuid(),
             'band_id' => $bandId,
             'show_id' => $show->id,
@@ -97,6 +101,10 @@ class StudioPerformanceService
             'packup_time' => $this->normalizeNullableTime($payload['packup_time'] ?? null),
             'briefing_notes' => $this->normalizeNullableString($payload['briefing_notes'] ?? null),
         ]);
+
+        $this->saveProfit($performance, $payload);
+
+        return $performance;
     }
 
     /**
@@ -112,6 +120,8 @@ class StudioPerformanceService
      *     performance_duration_minutes?: int|null,
      *     packup_time?: string|null,
      *     briefing_notes?: string|null,
+     *     profit_amount_minor?: int|null,
+     *     profit_currency?: string|null,
      * }  $payload
      */
     public function updatePerformance(Performance $performance, array $payload, ?int $bandId = null): Performance
@@ -135,6 +145,8 @@ class StudioPerformanceService
             'briefing_notes' => $this->normalizeNullableString($payload['briefing_notes'] ?? null),
         ]);
 
+        $this->saveProfit($portalPerformance, $payload);
+
         return $portalPerformance->fresh(['show']);
     }
 
@@ -154,6 +166,36 @@ class StudioPerformanceService
     public function selectableShowsForPortal(?int $bandId = null): Collection
     {
         return $this->shows->activeShowsForPortal($bandId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function saveProfit(Performance $performance, array $payload): void
+    {
+        if (! array_key_exists('profit_amount_minor', $payload) || ! Schema::hasTable('performance_profits')) {
+            return;
+        }
+
+        $amount = $payload['profit_amount_minor'];
+        $existing = PerformanceProfit::query()->where('performance_id', $performance->id)->first();
+
+        if ($amount === null) {
+            if ($existing !== null) {
+                $existing->amount_minor = 0;
+                $existing->save();
+            }
+
+            return;
+        }
+
+        PerformanceProfit::query()->updateOrCreate(
+            ['performance_id' => $performance->id],
+            [
+                'amount_minor' => (int) $amount,
+                'currency' => (string) $payload['profit_currency'],
+            ],
+        );
     }
 
     private function normalizeNullableString(mixed $value): ?string

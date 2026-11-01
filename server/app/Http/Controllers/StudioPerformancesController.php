@@ -16,6 +16,7 @@ use App\Services\StudioScheduleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class StudioPerformancesController extends Controller
@@ -34,6 +35,22 @@ class StudioPerformancesController extends Controller
             'shows' => $performances->selectableShowsForPortal(),
             'prefillDate' => $this->resolvePrefillDate($request->query('date')),
         ]);
+    }
+
+    private function profitLabel(Performance $performance): ?string
+    {
+        if (! Schema::hasTable('performance_profits')) {
+            return null;
+        }
+
+        $performance->loadMissing('recordedProfit');
+        $profit = $performance->recordedProfit;
+
+        if ($profit === null || (int) $profit->amount_minor <= 0) {
+            return '—';
+        }
+
+        return $profit->formatted();
     }
 
     private function resolvePrefillDate(mixed $date): ?string
@@ -82,13 +99,20 @@ class StudioPerformancesController extends Controller
             'rsvpLabel' => $rsvp->rsvpLabelForAssignment($assignment),
             'scheduleCard' => $schedule->serializePerformanceCard($portalPerformance, $assignment),
             'ticketingCapacity' => ($user?->isDirector() ?? false) ? $capacity->snapshot($portalPerformance) : null,
+            'profitLabel' => $this->profitLabel($portalPerformance),
         ]);
     }
 
     public function edit(Performance $performance, StudioPerformanceService $performances): View
     {
+        $portalPerformance = $performances->performanceForPortal($performance->id);
+
+        if (Schema::hasTable('performance_profits')) {
+            $portalPerformance->load('recordedProfit');
+        }
+
         return view('studio.performances.edit', [
-            'performance' => $performances->performanceForPortal($performance->id),
+            'performance' => $portalPerformance,
             'shows' => $performances->selectableShowsForPortal(),
         ]);
     }

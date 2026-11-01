@@ -7,6 +7,7 @@ use App\Models\MusicianPerformanceShare;
 use App\Models\MusicianWithdrawalInvoice;
 use App\Models\Performance;
 use App\Models\PerformanceAssignment;
+use App\Models\PerformanceProfit;
 use App\Models\Show;
 use App\Models\TicketOrder;
 use App\Models\User;
@@ -37,7 +38,7 @@ class StudioMusicianAccountTest extends TestCase
         Mail::fake();
     }
 
-    public function test_paid_ticket_sales_are_split_across_available_musicians_and_shown_as_balance(): void
+    public function test_entered_profit_is_split_across_available_musicians_and_shown_as_balance(): void
     {
         [$ada, $adaId] = $this->createMusicianUser('Ada');
         [$bo, $boId] = $this->createMusicianUser('Bo');
@@ -49,9 +50,8 @@ class StudioMusicianAccountTest extends TestCase
         $this->assignAvailability($performance, $boId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
         $this->assignAvailability($performance, $this->musicianIdFor($cio), PerformanceAssignment::AVAILABILITY_UNAVAILABLE);
         $this->assignAvailability($performance, $this->musicianIdFor($dee), PerformanceAssignment::AVAILABILITY_MAYBE);
-        $this->seedOrder($performance, 5000, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
-        $this->seedOrder($performance, 2000, TicketOrder::PAYMENT_UNPAID, TicketOrder::STATUS_PENDING);
-        $this->seedOrder($performance, 8000, TicketOrder::PAYMENT_REFUNDED, TicketOrder::STATUS_REFUNDED);
+        $this->setProfit($performance, 5000);
+        $this->seedOrder($performance, 9000, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
 
         $this->actingAs($ada)->get('/studio')
             ->assertOk()
@@ -95,7 +95,7 @@ class StudioMusicianAccountTest extends TestCase
         $this->assignAvailability($performance, $adaId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
         $this->assignAvailability($performance, $boId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
         $this->assignAvailability($performance, $cioId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
-        $this->seedOrder($performance, 100, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
+        $this->setProfit($performance, 100);
 
         $this->actingAs($ada)->get(route('studio.account'))->assertOk();
 
@@ -116,7 +116,7 @@ class StudioMusicianAccountTest extends TestCase
 
         $this->assignAvailability($performance, $adaId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
         $this->assignAvailability($performance, $boId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
-        $this->seedOrder($performance, 5000, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
+        $this->setProfit($performance, 5000);
 
         $this->actingAs($ada)->get(route('studio.account'))->assertOk();
         $this->actingAs($ada)
@@ -193,7 +193,7 @@ class StudioMusicianAccountTest extends TestCase
             ->assertSee('25.00 NZD', false)
             ->assertSee('Withdraw', false);
 
-        $this->seedOrder($performance, 2000, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
+        $this->setProfit($performance, 7000);
 
         $this->actingAs($ada)->get(route('studio.account'))
             ->assertOk()
@@ -212,7 +212,7 @@ class StudioMusicianAccountTest extends TestCase
 
         $adaAssignment = $this->assignAvailability($performance, $adaId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
         $this->assignAvailability($performance, $boId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
-        $this->seedOrder($performance, 10000, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
+        $this->setProfit($performance, 10000);
 
         $this->actingAs($ada)->get(route('studio.account'))->assertOk();
         $this->actingAs($ada)
@@ -241,7 +241,7 @@ class StudioMusicianAccountTest extends TestCase
             [$ada, $adaId] = $this->createMusicianUser('Ada');
             $performance = $this->seedLivePerformance();
             $this->assignAvailability($performance, $adaId, PerformanceAssignment::AVAILABILITY_AVAILABLE);
-            $this->seedOrder($performance, 5000, TicketOrder::PAYMENT_PAID, TicketOrder::STATUS_CONFIRMED);
+            $this->setProfit($performance, 5000);
 
             $this->actingAs($ada)->get(route('studio.account'))
                 ->assertOk()
@@ -341,6 +341,17 @@ class StudioMusicianAccountTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    private function setProfit(Performance $performance, int $amountMinor, string $currency = 'NZD'): void
+    {
+        PerformanceProfit::query()->updateOrCreate(
+            ['performance_id' => $performance->id],
+            [
+                'amount_minor' => $amountMinor,
+                'currency' => $currency,
+            ],
+        );
     }
 
     private function seedOrder(Performance $performance, int $amountMinor, string $paymentStatus, string $status): void

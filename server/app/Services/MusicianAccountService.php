@@ -10,7 +10,7 @@ use App\Models\MusicianPerformanceShare;
 use App\Models\MusicianWithdrawalInvoice;
 use App\Models\Performance;
 use App\Models\PerformanceAssignment;
-use App\Models\TicketOrder;
+use App\Models\PerformanceProfit;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Collection;
@@ -173,22 +173,18 @@ class MusicianAccountService
         $performanceIds = $performanceRows->pluck('id');
         $profit = [];
 
-        $profitRows = TicketOrder::query()
-            ->whereIn('performance_id', $performanceIds)
-            ->where('status', TicketOrder::STATUS_CONFIRMED)
-            ->where('payment_status', TicketOrder::PAYMENT_PAID)
-            ->groupBy('performance_id', 'currency')
-            ->select('performance_id', 'currency')
-            ->selectRaw('SUM(amount_minor) as profit_minor')
-            ->get();
+        if (Schema::hasTable('performance_profits')) {
+            $profitRows = PerformanceProfit::query()
+                ->whereIn('performance_id', $performanceIds)
+                ->get(['performance_id', 'currency', 'amount_minor']);
 
-        foreach ($profitRows as $row) {
-            if (! ($eligible[(int) $row->performance_id] ?? false)) {
-                continue;
+            foreach ($profitRows as $row) {
+                if (! ($eligible[(int) $row->performance_id] ?? false) || (int) $row->amount_minor <= 0) {
+                    continue;
+                }
+
+                $profit[$this->poolKey((int) $row->performance_id, $row->currency)] = (int) $row->amount_minor;
             }
-
-            $key = $this->poolKey((int) $row->performance_id, $row->currency);
-            $profit[$key] = ($profit[$key] ?? 0) + (int) $row->profit_minor;
         }
 
         $participants = [];
