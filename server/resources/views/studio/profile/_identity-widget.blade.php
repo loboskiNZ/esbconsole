@@ -12,6 +12,18 @@
         @if ($person->country)
             <p class="esb-studio__identity-country">{{ $person->country }}</p>
         @endif
+
+        @if ($showMusicianAccount ?? false)
+            <div class="esb-studio__identity-balance">
+                <p class="esb-portal__eyebrow">Balance</p>
+                @forelse ($accountBalances ?? [] as $balance)
+                    <p class="esb-studio__identity-balance-amount">{{ $balance['formatted_balance'] }}</p>
+                @empty
+                    <p class="esb-studio__identity-balance-amount">0.00</p>
+                @endforelse
+                <a href="{{ route('studio.account') }}" class="esb-studio__identity-edit-link">Account</a>
+            </div>
+        @endif
     </div>
 
     <div class="esb-studio__identity-edit">

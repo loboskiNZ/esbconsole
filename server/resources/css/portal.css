@@ -1396,6 +1396,28 @@
     line-height: 1.35;
 }
 
+.esb-studio__identity-balance {
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.esb-studio__identity-balance-amount,
+.esb-studio__account-amount {
+    margin-top: 0.2rem;
+    font-size: 1.45rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.esb-studio__account {
+    margin-bottom: 1rem;
+}
+
+.esb-studio__account-shares {
+    margin-bottom: 1rem;
+}
+
 .esb-studio__identity-widget .esb-studio__identity-country {
     margin-top: 0.2rem;
     font-size: 0.78rem;

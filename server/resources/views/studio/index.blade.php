@@ -31,7 +31,11 @@
             <div class="esb-studio__layout">
                 @if ($person)
                     <aside class="esb-studio__sidebar">
-                        @include('studio.profile._identity-widget', ['person' => $person])
+                        @include('studio.profile._identity-widget', [
+                            'person' => $person,
+                            'showMusicianAccount' => $showMusicianAccount,
+                            'accountBalances' => $accountBalances,
+                        ])
                         @if ($isDirector)
                             @include('studio.partials._music-library-dashboard-card', [
                                 'musicLibrarySummary' => $musicLibrarySummary,

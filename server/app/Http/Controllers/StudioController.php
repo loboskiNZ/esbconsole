@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Performance;
+use App\Services\MusicianAccountService;
 use App\Services\PerformanceCapacityService;
 use App\Services\StudioBandInviteService;
 use App\Services\StudioChartAccessService;
@@ -28,11 +29,20 @@ class StudioController extends Controller
         StudioMusicianResolverService $musicians,
         StudioSongLibraryService $songLibrary,
         PerformanceCapacityService $capacity,
+        MusicianAccountService $accounts,
     ): View {
         $user = auth()->user();
         $person = $user?->load(['person.instruments'])->person;
         $isDirector = $user?->isDirector() ?? false;
         $musician = $user ? $musicians->musicianForUser($user) : null;
+        $showMusicianAccount = false;
+        $accountBalances = [];
+
+        if ($musician !== null && $accounts->ready()) {
+            $accounts->sync();
+            $showMusicianAccount = true;
+            $accountBalances = $accounts->summary($musician)['balances'];
+        }
 
         $songCount = 0;
         $chartCount = 0;
@@ -56,6 +66,8 @@ class StudioController extends Controller
             'scheduleItems' => $schedule->buildScheduleItems($upcomingPerformances, $musician),
             'ticketingHome' => $isDirector ? $this->ticketingHome($upcomingPerformances, $capacity) : [],
             'hasMusicianLink' => $musician !== null,
+            'showMusicianAccount' => $showMusicianAccount,
+            'accountBalances' => $accountBalances,
             'musicLibrarySummary' => $isDirector ? $songLibrary->summaryForBand() : null,
         ]);
     }

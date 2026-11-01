@@ -7,12 +7,14 @@ use App\Http\Controllers\NewPasswordController;
 use App\Http\Controllers\OnboardingRegistrationController;
 use App\Http\Controllers\PasswordResetLinkController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StudioAccountController;
 use App\Http\Controllers\StudioBandController;
 use App\Http\Controllers\StudioBandInviteController;
 use App\Http\Controllers\StudioCalendarController;
 use App\Http\Controllers\StudioChartsController;
 use App\Http\Controllers\StudioChartSearchController;
 use App\Http\Controllers\StudioController;
+use App\Http\Controllers\StudioInvoicesController;
 use App\Http\Controllers\StudioPerformancesController;
 use App\Http\Controllers\StudioPerformanceTicketingController;
 use App\Http\Controllers\StudioShowPlaylistChartController;
@@ -47,6 +49,8 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/studio', [StudioController::class, 'index'])->name('studio');
+    Route::get('/studio/account', [StudioAccountController::class, 'show'])->name('studio.account');
+    Route::post('/studio/account/withdraw', [StudioAccountController::class, 'withdraw'])->name('studio.account.withdraw');
     Route::get('/studio/charts/search', StudioChartSearchController::class)->name('studio.charts.search');
     Route::get('/studio/charts', [StudioChartsController::class, 'index'])->name('studio.charts.index');
     Route::get('/studio/charts/{song}', [StudioChartsController::class, 'show'])->name('studio.charts.show');
@@ -146,6 +150,9 @@ Route::middleware('auth')->group(function () {
         Route::patch('/studio/users/{user}/activate', [StudioUsersController::class, 'activate'])->name('studio.users.activate');
         Route::patch('/studio/users/{user}/deactivate', [StudioUsersController::class, 'deactivate'])->name('studio.users.deactivate');
         Route::put('/studio/users/{user}/roles', [StudioUsersController::class, 'updateRoles'])->name('studio.users.roles.update');
+        Route::get('/studio/invoices', [StudioInvoicesController::class, 'index'])->name('studio.invoices.index');
+        Route::get('/studio/invoices/{invoice}', [StudioInvoicesController::class, 'show'])->name('studio.invoices.show');
+        Route::post('/studio/invoices/{invoice}/paid', [StudioInvoicesController::class, 'markPaid'])->name('studio.invoices.paid');
     });
 
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');

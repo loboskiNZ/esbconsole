@@ -25,5 +25,10 @@
                 Manage Users
             </a>
         </li>
+        <li>
+            <a href="{{ route('studio.invoices.index') }}" class="esb-studio__director-tools-link">
+                Invoices
+            </a>
+        </li>
     </ul>
 </section>
