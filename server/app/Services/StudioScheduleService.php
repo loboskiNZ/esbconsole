@@ -24,6 +24,7 @@ class StudioScheduleService
     $query = Performance::query()
       ->with('show')
       ->where('band_id', $bandId)
+      ->where('status', '!=', Performance::STATUS_CANCELLED)
       ->whereDate('performance_date', '>=', $today)
       ->orderBy('performance_date')
       ->orderBy('performance_time')

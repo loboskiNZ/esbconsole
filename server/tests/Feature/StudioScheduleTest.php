@@ -79,6 +79,32 @@ class StudioScheduleTest extends TestCase
         $this->assertTrue($first < $second && $second < $third);
     }
 
+    public function test_dashboard_hides_cancelled_performances_and_keeps_the_next_five(): void
+    {
+        [$user] = $this->createMusicianUser();
+        $show = $this->seedShow(['name' => 'Home Schedule Show']);
+
+        $this->seedPerformance($show, [
+            'location_name' => 'Cancelled Hall',
+            'performance_date' => '2026-06-02',
+            'status' => Performance::STATUS_CANCELLED,
+        ]);
+
+        foreach (range(1, 6) as $index) {
+            $this->seedPerformance($show, [
+                'location_name' => 'Open Venue '.$index,
+                'performance_date' => '2026-06-'.str_pad((string) ($index + 2), 2, '0', STR_PAD_LEFT),
+            ]);
+        }
+
+        $this->actingAs($user)->get('/studio')
+            ->assertOk()
+            ->assertDontSee('Cancelled Hall', false)
+            ->assertSee('Open Venue 1', false)
+            ->assertSee('Open Venue 5', false)
+            ->assertDontSee('Open Venue 6', false);
+    }
+
     public function test_user_can_rsvp_available_and_responded_at_is_set(): void
     {
         [$user, $musicianId] = $this->createMusicianUser();
