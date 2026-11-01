@@ -1490,6 +1490,21 @@
     color: rgba(233, 203, 160, 0.72);
 }
 
+.esb-studio__profits + .esb-studio__profits {
+    margin-top: 1rem;
+}
+
+.esb-studio__profits-money {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.esb-studio__profits-total th,
+.esb-studio__profits-total td {
+    font-weight: 700;
+    border-bottom: 0;
+}
+
 .esb-studio__users-status {
     display: inline-flex;
     align-items: center;
@@ -1589,6 +1604,34 @@
 .esb-studio__band-form-grid {
     display: grid;
     gap: 1.25rem;
+}
+
+.esb-studio__attendance {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+}
+
+.esb-studio__attendance-list {
+    display: grid;
+    gap: 0.45rem;
+    max-height: 16rem;
+    margin: 0;
+    padding: 0.7rem 0.85rem;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid rgba(255, 178, 62, 0.22);
+    border-radius: 0.75rem;
+    background: rgba(255, 178, 62, 0.05);
+}
+
+.esb-studio__attendance-option {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 2.25rem;
+    font-size: 0.95rem;
 }
 
 .esb-studio__band-section + .esb-studio__band-section {

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Performance;
+use App\Models\PerformanceAssignment;
 use App\Models\PerformanceProfit;
 use App\Models\Show;
 use App\Models\User;
@@ -370,6 +371,72 @@ class StudioPerformancesTest extends TestCase
         $this->actingAs($director)->get(route('studio.performances.edit', $performance))
             ->assertOk()
             ->assertSee('150.50', false);
+    }
+
+    public function test_director_can_mark_musicians_as_rsvp_yes_from_the_performance(): void
+    {
+        $director = $this->createDirectorUser();
+        $show = $this->seedShow(['name' => 'Attendance Show']);
+        $performance = $this->seedPerformance($show, [
+            'location_name' => 'Town Hall',
+            'performance_date' => '2026-08-01',
+        ]);
+        $ada = $this->seedMusician('Ada');
+        $bo = $this->seedMusician('Bo');
+        $cio = $this->seedMusician('Cio');
+        $partId = $this->seedInstrumentPart('Vocals');
+
+        PerformanceAssignment::query()->create([
+            'public_id' => (string) Str::uuid(),
+            'performance_id' => $performance->id,
+            'musician_id' => $ada,
+            'instrument_part_id' => $partId,
+            'active' => true,
+            'availability_status' => PerformanceAssignment::AVAILABILITY_AVAILABLE,
+            'responded_at' => now(),
+        ]);
+        PerformanceAssignment::query()->create([
+            'public_id' => (string) Str::uuid(),
+            'performance_id' => $performance->id,
+            'musician_id' => $cio,
+            'instrument_part_id' => $partId,
+            'active' => true,
+            'availability_status' => PerformanceAssignment::AVAILABILITY_MAYBE,
+            'responded_at' => now(),
+        ]);
+
+        $this->actingAs($director)->get(route('studio.performances.edit', $performance))
+            ->assertOk()
+            ->assertSee('Attendance', false)
+            ->assertSee('Ada', false)
+            ->assertSee('Bo', false)
+            ->assertSee('Selected musicians are RSVP Yes.', false);
+
+        $this->actingAs($director)
+            ->put(route('studio.performances.update', $performance), $this->performancePayload($show, [
+                'location_name' => 'Town Hall',
+                'attendance_submitted' => '1',
+                'attending_musician_ids' => [$bo],
+            ]))
+            ->assertRedirect(route('studio.performances.show', $performance));
+
+        $this->assertSame(
+            PerformanceAssignment::AVAILABILITY_UNAVAILABLE,
+            PerformanceAssignment::query()->where('musician_id', $ada)->value('availability_status'),
+        );
+        $this->assertSame(
+            PerformanceAssignment::AVAILABILITY_AVAILABLE,
+            PerformanceAssignment::query()->where('musician_id', $bo)->value('availability_status'),
+        );
+        $this->assertSame(
+            PerformanceAssignment::AVAILABILITY_MAYBE,
+            PerformanceAssignment::query()->where('musician_id', $cio)->value('availability_status'),
+        );
+
+        $this->actingAs($director)->get(route('studio.performances.show', $performance))
+            ->assertOk()
+            ->assertSee('Bo', false)
+            ->assertSee('Available', false);
     }
 
     public function test_performance_appears_in_performances_list(): void

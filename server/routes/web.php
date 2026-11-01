@@ -17,6 +17,7 @@ use App\Http\Controllers\StudioController;
 use App\Http\Controllers\StudioInvoicesController;
 use App\Http\Controllers\StudioPerformancesController;
 use App\Http\Controllers\StudioPerformanceTicketingController;
+use App\Http\Controllers\StudioProfitsController;
 use App\Http\Controllers\StudioShowPlaylistChartController;
 use App\Http\Controllers\StudioShowPlaylistController;
 use App\Http\Controllers\StudioShowsController;
@@ -151,6 +152,7 @@ Route::middleware('auth')->group(function () {
         Route::patch('/studio/users/{user}/deactivate', [StudioUsersController::class, 'deactivate'])->name('studio.users.deactivate');
         Route::put('/studio/users/{user}/roles', [StudioUsersController::class, 'updateRoles'])->name('studio.users.roles.update');
         Route::get('/studio/invoices', [StudioInvoicesController::class, 'index'])->name('studio.invoices.index');
+        Route::get('/studio/profits', [StudioProfitsController::class, 'index'])->name('studio.profits.index');
         Route::get('/studio/invoices/{invoice}', [StudioInvoicesController::class, 'show'])->name('studio.invoices.show');
         Route::post('/studio/invoices/{invoice}/paid', [StudioInvoicesController::class, 'markPaid'])->name('studio.invoices.paid');
     });

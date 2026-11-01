@@ -33,8 +33,22 @@ class StudioPerformancesController extends Controller
     {
         return view('studio.performances.create', [
             'shows' => $performances->selectableShowsForPortal(),
+            'musicians' => $performances->activeMusiciansForPortal(),
+            'attendingMusicianIds' => [],
             'prefillDate' => $this->resolvePrefillDate($request->query('date')),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function syncAttendance(StudioPerformanceRsvpService $rsvp, Performance $performance, array $payload): void
+    {
+        if (! array_key_exists('attending_musician_ids', $payload)) {
+            return;
+        }
+
+        $rsvp->syncDirectorAttendance($performance, $payload['attending_musician_ids']);
     }
 
     private function profitLabel(Performance $performance): ?string
@@ -68,9 +82,14 @@ class StudioPerformancesController extends Controller
         return $date;
     }
 
-    public function store(StoreStudioPerformanceRequest $request, StudioPerformanceService $performances): RedirectResponse
-    {
-        $performance = $performances->createPerformance($request->validatedPayload());
+    public function store(
+        StoreStudioPerformanceRequest $request,
+        StudioPerformanceService $performances,
+        StudioPerformanceRsvpService $rsvp,
+    ): RedirectResponse {
+        $payload = $request->validatedPayload();
+        $performance = $performances->createPerformance($payload);
+        $this->syncAttendance($rsvp, $performance, $payload);
 
         return redirect()
             ->route('studio.performances.show', $performance)
@@ -114,6 +133,8 @@ class StudioPerformancesController extends Controller
         return view('studio.performances.edit', [
             'performance' => $portalPerformance,
             'shows' => $performances->selectableShowsForPortal(),
+            'musicians' => $performances->activeMusiciansForPortal(),
+            'attendingMusicianIds' => $performances->attendingMusicianIds($portalPerformance->id),
         ]);
     }
 
@@ -121,8 +142,11 @@ class StudioPerformancesController extends Controller
         UpdateStudioPerformanceRequest $request,
         Performance $performance,
         StudioPerformanceService $performances,
+        StudioPerformanceRsvpService $rsvp,
     ): RedirectResponse {
-        $updated = $performances->updatePerformance($performance, $request->validatedPayload());
+        $payload = $request->validatedPayload();
+        $updated = $performances->updatePerformance($performance, $payload);
+        $this->syncAttendance($rsvp, $updated, $payload);
 
         return redirect()
             ->route('studio.performances.show', $updated)

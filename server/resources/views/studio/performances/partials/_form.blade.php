@@ -6,6 +6,9 @@
 
 @php
     $selectedShowId = old('show_id', $performance?->show_id);
+    $selectedAttendance = old('attendance_submitted')
+        ? collect(old('attending_musician_ids', []))->map(fn ($id) => (int) $id)->all()
+        : collect($attendingMusicianIds ?? [])->map(fn ($id) => (int) $id)->all();
 @endphp
 
 <div class="esb-studio__band-form-grid">
@@ -37,6 +40,33 @@
             <option value="cancelled" @selected(old('status', $performance?->status) === 'cancelled')>Cancelled</option>
         </select>
     </div>
+
+    @isset($musicians)
+        <fieldset class="esb-studio__attendance">
+            <legend class="esb-portal__label mb-2 block" id="performance-attendance-label">Attendance</legend>
+            <input type="hidden" name="attendance_submitted" value="1">
+            @if ($musicians->isEmpty())
+                <p class="esb-studio__card-body">No musicians yet.</p>
+            @else
+                <ul class="esb-studio__attendance-list" aria-labelledby="performance-attendance-label">
+                    @foreach ($musicians as $musician)
+                        <li>
+                            <label class="esb-studio__attendance-option">
+                                <input
+                                    type="checkbox"
+                                    name="attending_musician_ids[]"
+                                    value="{{ $musician->id }}"
+                                    @checked(in_array((int) $musician->id, $selectedAttendance, true))
+                                >
+                                <span>{{ $musician->displayLabel() }}</span>
+                            </label>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            <p class="esb-studio__field-hint mt-1">Selected musicians are RSVP Yes.</p>
+        </fieldset>
+    @endisset
 
     <div>
         <label class="esb-portal__label mb-2 block" for="performance-location-name">Location name</label>

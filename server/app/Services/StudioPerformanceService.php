@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Musician;
 use App\Models\Performance;
 use App\Models\PerformanceAssignment;
 use App\Models\PerformanceProfit;
@@ -166,6 +167,40 @@ class StudioPerformanceService
     public function selectableShowsForPortal(?int $bandId = null): Collection
     {
         return $this->shows->activeShowsForPortal($bandId);
+    }
+
+    /**
+     * @return Collection<int, Musician>
+     */
+    public function activeMusiciansForPortal(?int $bandId = null): Collection
+    {
+        $bandId ??= (int) config('portal.band_id', 1);
+
+        return Musician::query()
+            ->where('band_id', $bandId)
+            ->where('active', true)
+            ->orderBy('display_name')
+            ->orderBy('last_name')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function attendingMusicianIds(int $performanceId, ?int $bandId = null): array
+    {
+        $performance = $this->performanceForPortal($performanceId, $bandId);
+
+        return PerformanceAssignment::query()
+            ->where('performance_id', $performance->id)
+            ->where('active', true)
+            ->where('availability_status', PerformanceAssignment::AVAILABILITY_AVAILABLE)
+            ->pluck('musician_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     /**

@@ -26,6 +26,11 @@
             </a>
         </li>
         <li>
+            <a href="{{ route('studio.profits.index') }}" class="esb-studio__director-tools-link">
+                Profits
+            </a>
+        </li>
+        <li>
             <a href="{{ route('studio.invoices.index') }}" class="esb-studio__director-tools-link">
                 Invoices
             </a>

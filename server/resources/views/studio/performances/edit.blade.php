@@ -38,7 +38,12 @@
                     </div>
                 @endif
 
-                @include('studio.performances.partials._form', ['shows' => $shows, 'performance' => $performance])
+                @include('studio.performances.partials._form', [
+                    'shows' => $shows,
+                    'performance' => $performance,
+                    'musicians' => $musicians,
+                    'attendingMusicianIds' => $attendingMusicianIds,
+                ])
 
                 <div class="esb-studio__band-form-actions mt-6">
                     <button type="submit" class="esb-portal__button esb-portal__button--primary">

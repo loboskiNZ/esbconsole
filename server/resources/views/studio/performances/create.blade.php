@@ -39,6 +39,8 @@
                 @include('studio.performances.partials._form', [
                     'shows' => $shows,
                     'prefillDate' => $prefillDate ?? null,
+                    'musicians' => $musicians,
+                    'attendingMusicianIds' => $attendingMusicianIds,
                 ])
 
                 <div class="esb-studio__band-form-actions mt-6">

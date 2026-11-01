@@ -41,6 +41,12 @@ class UpdateStudioPerformanceRequest extends FormRequest
             'packup_time' => ['nullable', 'date_format:H:i'],
             'briefing_notes' => ['nullable', 'string', 'max:5000'],
             ...$this->performanceProfitRules(),
+            'attendance_submitted' => ['sometimes', 'boolean'],
+            'attending_musician_ids' => ['nullable', 'array'],
+            'attending_musician_ids.*' => [
+                'integer',
+                Rule::exists('musicians', 'id')->where(fn ($query) => $query->where('band_id', $bandId)->where('active', true)),
+            ],
         ];
     }
 
@@ -87,6 +93,25 @@ class UpdateStudioPerformanceRequest extends FormRequest
             'packup_time' => $validated['packup_time'] ?? null,
             'briefing_notes' => $validated['briefing_notes'] ?? null,
             ...$this->profitPayload(),
+            ...$this->attendancePayload($validated),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, list<int>>
+     */
+    private function attendancePayload(array $validated): array
+    {
+        if (! $this->boolean('attendance_submitted')) {
+            return [];
+        }
+
+        return [
+            'attending_musician_ids' => array_values(array_map(
+                intval(...),
+                $validated['attending_musician_ids'] ?? [],
+            )),
         ];
     }
 }
