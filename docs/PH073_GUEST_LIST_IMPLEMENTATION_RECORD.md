@@ -2,7 +2,7 @@
 
 This record completes the existing Guest List on the Performance Ticketing page. It does not open a new phase and does not add a decision. Authority remains PH073 Decisions 310–313, PH072 Decisions 305–309, and PH074 Decisions 314–317.
 
-Status: implemented in Cloud Studio source, covered by feature tests, and exercised in a browser against an isolated local database. Not deployed. No production schema change.
+Status: deployed to Cloud Studio. Production release `84608155` is commit `1f56c973521129237e930c0642ab926817c4ed1a`, activated 2026-12-02 09:35:53 UTC. No production schema change. No production guest rows were created.
 
 ## Original defect
 
@@ -104,17 +104,20 @@ The first PostgreSQL run found a defect. `lockForUpdate()` on `SUM(quantity)` is
 
 Committed Decision 311 is the authority for schema parity: ticketing tables are not shared ESB entities, Live Stage does not load them, and CCMM parity does not apply. PH074 is present only as uncommitted working-tree text. The implementation record depends on that uncommitted decision for the production-database rule. Those governance edits were not committed.
 
-The live Forge release `84604680` is already commit `3c4954b`, activated at 2026-12-02 09:03:53 UTC. The previous release is `4c602b3`. Its deploy script runs `cloud:stabilise --mark-migrations` and `php artisan migrate --force`. The untracked Phase 2 migration is not in that release. Pushing `main` deploys this site. This assurance does not authorise another deployment.
+## Production verification
+
+Pushing `1f56c97` to `main` deployed through the existing Forge workflow. Release `84608155` is that commit. The previous release remains `84604680` (`3c4954b`).
+
+Before and after activation, the production `migrations` table was 109 rows with sha256 `abf9fc661a680f59a1ed22e6007cd2f129a3c85df2a28a74fb173d626a610ac4`. `migrate:status` reported no pending migrations. The deploy invokes `cloud:stabilise --mark-migrations` and `migrate --force`; neither wrote a row. The untracked Phase 2 migration is not in the release. `guest_list_entries` stayed at 0.
+
+`https://band.edandtheshadowboys.com/` returned 200 and included the login form. No production log error was recorded at activation. For an existing performance with ticketing enabled, the Ticketing page returned 200 and included the guest list, the additional-guests field, and the add-guest form. Door returned 200 and included the check-in form. No guest was added and no arrival was recorded.
 
 ## Outstanding
 
-- Release recommendation is NO-GO. `3c4954b` is already the active release, and its guest edit, guest removal, and party check-in paths fail on PostgreSQL until the lock correction is released.
-- The normal deploy script migrates the live production Cloud Database. PH074, which forbids that, is not committed. Changing the Forge script requires explicit approval.
 - Guest invitation email is out of scope.
 - The untracked Phase 2 migration remains outside this change and must not be executed against production.
+- Decision 315 wording is awaiting approval and is not part of this release.
 
 ## Deployment and rollback
 
-Do not deploy until the lock correction is accepted and the deploy script is confirmed not to migrate, seed, copy, or rewrite the live production Cloud Database. No production guest rows are to be created for verification.
-
-Rollback of the already activated release, if authorised, is to point `current` at release `81807269` (`4c602b3`) without running `esbconsole-release-build.sh`. Running the normal deploy script to roll back would execute `migrate --force` again. There is no schema change in the guest-list commits to reverse.
+Rollback, if authorised, is to point `current` at release `84604680` (`3c4954b`) without running `esbconsole-release-build.sh`. That release does not contain the PostgreSQL lock correction. There is no guest-list schema change to reverse.
