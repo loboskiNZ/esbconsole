@@ -50,7 +50,7 @@ Director routes and form requests still authorise the signed-in director. Guest 
 
 A named guest plus three additional admissions stores quantity 4 and reduces remaining capacity by 4. Editing that party down releases the difference. Removing an unused allocation releases its whole quantity. A further allocation that would pass venue capacity or the complimentary allocation is rejected. Guests are not added to paid tickets, manual admissions, or promotional claims.
 
-PostgreSQL takes `lockForUpdate` on the ticketing configuration row before the capacity recount. SQLite drops `FOR UPDATE`, so the automated test shows the serialized outcome: once the first allocation holds the last seats, the next allocation is rejected. A two-connection race against PostgreSQL was not executed.
+PostgreSQL takes `lockForUpdate` on the ticketing configuration row before the capacity recount. SQLite drops `FOR UPDATE`, so the SQLite suite cannot show the row lock. The PostgreSQL evidence is in the assurance section below.
 
 ## Door
 
@@ -82,13 +82,39 @@ Verified on `http://127.0.0.1:8765` with `APP_ENV=local` and a throwaway SQLite 
 
 The temporary local login route used only for that session was removed before commit. The SQLite file and seed script were deleted.
 
+## Final assurance
+
+Compared in clean worktrees, with the same PHPUnit SQLite memory configuration:
+
+| Commit | Tests | Passed | Assertion failures | Errors | Skipped |
+|--------|------:|-------:|-------------------:|-------:|--------:|
+| `4c602b3` | 517 | 443 | 23 | 50 | 1 |
+| `3c4954b` | 521 | 449 | 22 | 49 | 1 |
+
+The four added tests are the guest-list tests, and all four passed. No guest-list test fails at `3c4954b`. The earlier report of 521 tests, 452 passed and 19 failed left 50 uncounted. Those 50 are the errors plus the one skipped test (`CcmmFreshMigrateTest`, which requires PostgreSQL). 452 + 19 + 50 = 521. The clean worktree counts differ by a few filesystem-dependent tests. Isolated re-runs of those tests pass at both commits. They are not in the guest-list diff.
+
+PostgreSQL 16.4 was started only on `127.0.0.1:54329`, database `guest_assure`. The production host was not used. Two operating-system processes, each with its own connection, overlapped on all 20 trials of each race:
+
+- Two new guest allocations for the last seat: one succeeded, seats held stayed at 1.
+- A guest allocation against a confirmed paid public order that locks `performance_ticketing_configurations` the same way the website payment confirmation does: one succeeded, seats held stayed at 1.
+- Two existing guests each increasing by one admission, with one seat left: one succeeded, seats held stayed at 3.
+- Removal against a Door check-in, and a quantity reduction against a check-in of the whole party: the arrived count never exceeded the stored quantity, and a removed guest left no check-in.
+
+The first PostgreSQL run found a defect. `lockForUpdate()` on `SUM(quantity)` is rejected by PostgreSQL (`FOR UPDATE is not allowed with aggregate functions`). SQLite drops `FOR UPDATE`, so the suite did not see it. Guest edit, guest removal, and party check-in therefore failed on PostgreSQL. The correction reads and locks the check-in rows, then sums them in PHP. The same races then passed, and `StudioPerformanceTicketingTest` passed again: 31 tests, 507 assertions.
+
+Committed Decision 311 is the authority for schema parity: ticketing tables are not shared ESB entities, Live Stage does not load them, and CCMM parity does not apply. PH074 is present only as uncommitted working-tree text. The implementation record depends on that uncommitted decision for the production-database rule. Those governance edits were not committed.
+
+The live Forge release `84604680` is already commit `3c4954b`, activated at 2026-12-02 09:03:53 UTC. The previous release is `4c602b3`. Its deploy script runs `cloud:stabilise --mark-migrations` and `php artisan migrate --force`. The untracked Phase 2 migration is not in that release. Pushing `main` deploys this site. This assurance does not authorise another deployment.
+
 ## Outstanding
 
-- This source change is not deployed.
-- The PostgreSQL row lock was not exercised with two concurrent connections.
+- Release recommendation is NO-GO. `3c4954b` is already the active release, and its guest edit, guest removal, and party check-in paths fail on PostgreSQL until the lock correction is released.
+- The normal deploy script migrates the live production Cloud Database. PH074, which forbids that, is not committed. Changing the Forge script requires explicit approval.
 - Guest invitation email is out of scope.
-- An untracked Phase 2 migration, `server/database/migrations/2026_09_26_183000_add_phase2_audience_contacts_and_stripe_receipts.php`, was already in the working tree and is not part of this change. PH074 forbids executing it against the live production Cloud Database.
+- The untracked Phase 2 migration remains outside this change and must not be executed against production.
 
 ## Deployment and rollback
 
-Deploy the application code through the existing release process. Do not run migrations as part of that deploy. Rollback is a revert of this commit. There is no schema change to reverse and no production guest data was written by this work.
+Do not deploy until the lock correction is accepted and the deploy script is confirmed not to migrate, seed, copy, or rewrite the live production Cloud Database. No production guest rows are to be created for verification.
+
+Rollback of the already activated release, if authorised, is to point `current` at release `81807269` (`4c602b3`) without running `esbconsole-release-build.sh`. Running the normal deploy script to roll back would execute `migrate --force` again. There is no schema change in the guest-list commits to reverse.

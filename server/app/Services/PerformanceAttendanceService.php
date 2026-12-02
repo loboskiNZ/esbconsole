@@ -82,10 +82,7 @@ class PerformanceAttendanceService
 
             $this->assertGuestEmailAvailable($performance, $payload['email'], $locked->id);
 
-            $arrived = (int) CheckIn::query()
-                ->where('guest_list_entry_id', $locked->id)
-                ->lockForUpdate()
-                ->sum('quantity');
+            $arrived = $this->lockedCheckedInQuantity('guest_list_entry_id', $locked->id);
 
             if ($payload['quantity'] < $arrived) {
                 throw new PerformanceTicketingException(
@@ -133,10 +130,7 @@ class PerformanceAttendanceService
                 throw new PerformanceTicketingException('That guest is not on this performance.');
             }
 
-            $arrived = (int) CheckIn::query()
-                ->where('guest_list_entry_id', $locked->id)
-                ->lockForUpdate()
-                ->sum('quantity');
+            $arrived = $this->lockedCheckedInQuantity('guest_list_entry_id', $locked->id);
 
             if ($arrived > 0) {
                 throw new PerformanceTicketingException('A guest with arrivals recorded cannot be removed.');
@@ -379,10 +373,7 @@ class PerformanceAttendanceService
                 ? $locked->guest_name
                 : ($locked->holder_name ?: ($locked->label ?: 'Promotional ticket'));
             $partyColumn = $locked instanceof GuestListEntry ? 'guest_list_entry_id' : 'promotional_allocation_id';
-            $already = (int) CheckIn::query()
-                ->where($partyColumn, $locked->id)
-                ->lockForUpdate()
-                ->sum('quantity');
+            $already = $this->lockedCheckedInQuantity($partyColumn, $locked->id);
             $allocated = (int) $locked->quantity;
             $remaining = $allocated - $already;
             $firstAt = $locked->checkIns()->orderBy('checked_in_at')->value('checked_in_at');
@@ -439,6 +430,15 @@ class PerformanceAttendanceService
             'checked_in_at' => now(),
             'checked_in_by' => $actor?->id,
         ]);
+    }
+
+    private function lockedCheckedInQuantity(string $column, int $subjectId): int
+    {
+        return (int) CheckIn::query()
+            ->where($column, $subjectId)
+            ->lockForUpdate()
+            ->pluck('quantity')
+            ->sum();
     }
 
     private function assertGuestEmailAvailable(Performance $performance, ?string $email, ?int $ignoreId = null): void
