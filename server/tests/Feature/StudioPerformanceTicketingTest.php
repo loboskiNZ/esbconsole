@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Mail\GuestListConfirmationMail;
 use App\Models\CheckIn;
 use App\Models\Performance;
 use App\Models\PerformanceTicketingConfiguration;
@@ -18,6 +19,7 @@ use App\Services\Ticketing\PrivateOfferCampaign;
 use App\Services\Ticketing\PrivateOfferLink;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
 use Tests\Concerns\AssignsStudioRoles;
 use Tests\Concerns\EnsuresPortalBand;
@@ -35,6 +37,7 @@ class StudioPerformanceTicketingTest extends TestCase
 
         config(['portal.band_id' => 1]);
         $this->ensurePortalBand();
+        Mail::fake();
     }
 
     public function test_performance_without_ticketing_keeps_the_existing_page(): void
@@ -337,7 +340,19 @@ class StudioPerformanceTicketingTest extends TestCase
                 'notes' => 'Arrives after soundcheck',
             ])
             ->assertRedirect($page)
-            ->assertSessionHas('guest_saved', 4);
+            ->assertSessionHas('guest_saved', 4)
+            ->assertSessionHas('guest_mailed', 'riley@example.com');
+
+        Mail::assertSent(GuestListConfirmationMail::class, function (GuestListConfirmationMail $mail) use ($performance): bool {
+            $html = $mail->render();
+
+            return $mail->hasTo('riley@example.com')
+                && $mail->envelope()->subject === 'You\'re on the guest list for '.$performance->show->name
+                && str_contains($html, 'Riley Stone')
+                && str_contains($html, 'Plus three')
+                && str_contains($html, '4 admissions')
+                && str_contains($html, 'Give your name at the door.');
+        });
 
         $guest = $performance->guestListEntries()->firstOrFail();
         $this->assertSame('Riley Stone', $guest->guest_name);

@@ -44,7 +44,12 @@
                 <p class="esb-portal__success mb-4" role="status">Ticketing settings saved.</p>
             @endif
             @if (session('guest_saved'))
-                <p class="esb-portal__success mb-4" role="status">Guest added. {{ (int) session('guest_saved') }} {{ (int) session('guest_saved') === 1 ? 'admission' : 'admissions' }} allocated.</p>
+                <p class="esb-portal__success mb-4" role="status">Guest added. {{ (int) session('guest_saved') }} {{ (int) session('guest_saved') === 1 ? 'admission' : 'admissions' }} allocated.@if (session('guest_mailed')) Confirmation emailed to {{ session('guest_mailed') }}.@endif</p>
+            @endif
+            @if (session('guest_mail_error'))
+                <div class="esb-portal__error mb-4" role="alert">
+                    <p>The guest was saved, but the confirmation email could not be sent.</p>
+                </div>
             @endif
             @if (session('guest_updated'))
                 <p class="esb-portal__success mb-4" role="status">Guest updated. {{ (int) session('guest_updated') }} {{ (int) session('guest_updated') === 1 ? 'admission' : 'admissions' }} allocated.</p>

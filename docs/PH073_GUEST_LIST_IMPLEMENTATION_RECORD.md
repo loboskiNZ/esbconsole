@@ -114,7 +114,7 @@ Before and after activation, the production `migrations` table was 109 rows with
 
 ## Outstanding
 
-- Guest invitation email is out of scope.
+- Adding a guest who has an email address sends a complimentary guest-list confirmation through the existing Studio mail transport. Guests without an email are not mailed. Editing a guest does not send another message.
 - The untracked Phase 2 migration remains outside this change and must not be executed against production.
 - Decision 315 wording is awaiting approval and is not part of this release.
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\PerformanceTicketingException;
+use App\Mail\GuestListConfirmationMail;
 use App\Models\CheckIn;
 use App\Models\GuestListEntry;
 use App\Models\Performance;
@@ -14,6 +15,7 @@ use App\Models\TicketOrder;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class PerformanceAttendanceService
@@ -56,6 +58,19 @@ class PerformanceAttendanceService
 
             return $entry;
         });
+    }
+
+    public function sendGuestConfirmation(Performance $performance, GuestListEntry $entry): bool
+    {
+        $email = $entry->email;
+
+        if (! is_string($email) || trim($email) === '') {
+            return false;
+        }
+
+        Mail::to($email)->send(new GuestListConfirmationMail($performance, $entry));
+
+        return true;
     }
 
     /**

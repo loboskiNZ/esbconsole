@@ -92,7 +92,18 @@ class StudioPerformanceTicketingController extends Controller
             return back()->withInput()->with('guest_error', $exception->getMessage());
         }
 
-        return back()->with('guest_saved', $entry->quantity);
+        $redirect = back()->with('guest_saved', $entry->quantity);
+
+        try {
+            if ($attendance->sendGuestConfirmation($portalPerformance, $entry)) {
+                $redirect = $redirect->with('guest_mailed', $entry->email);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+            $redirect = $redirect->with('guest_mail_error', true);
+        }
+
+        return $redirect;
     }
 
     public function updateGuest(
