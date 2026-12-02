@@ -199,7 +199,7 @@ class StudioPerformanceTicketingTest extends TestCase
         $this->actingAs($director)->post(route('studio.performances.guests.store', $performance), [
             'guest_name' => 'Too many',
             'quantity' => 3,
-        ])->assertSessionHas('ticketing_error');
+        ])->assertSessionHas('guest_error');
 
         $this->actingAs($director)->post(route('studio.performances.promos.store', $performance), [
             'label' => 'Festival',
@@ -305,6 +305,352 @@ class StudioPerformanceTicketingTest extends TestCase
 
         $this->assertSame(2, $guest->checkIns()->count());
         $this->assertSame(4, $guest->checkedInQuantity());
+    }
+
+    public function test_director_can_manage_a_guest_party_from_the_ticketing_page(): void
+    {
+        $director = $this->createDirectorUser();
+        $performance = $this->seedPerformance();
+        $this->saveTicketing($director, $performance, [
+            'capacity' => 10,
+            'complimentary_allocation' => 8,
+            'promotional_allocation' => 2,
+        ]);
+
+        $page = route('studio.performances.ticketing.edit', $performance);
+
+        $this->actingAs($director)
+            ->get($page)
+            ->assertOk()
+            ->assertSee('Guest list', false)
+            ->assertSee('Additional guests', false)
+            ->assertSee('No guests yet.', false)
+            ->assertSee('three additional guests allocate four admissions', false);
+
+        $this->actingAs($director)
+            ->from($page)
+            ->post(route('studio.performances.guests.store', $performance), [
+                'guest_name' => 'Riley Stone',
+                'email' => 'Riley@Example.com',
+                'additional_guests' => 3,
+                'category' => 'Family',
+                'notes' => 'Arrives after soundcheck',
+            ])
+            ->assertRedirect($page)
+            ->assertSessionHas('guest_saved', 4);
+
+        $guest = $performance->guestListEntries()->firstOrFail();
+        $this->assertSame('Riley Stone', $guest->guest_name);
+        $this->assertSame('riley@example.com', $guest->email);
+        $this->assertSame(4, $guest->quantity);
+        $this->assertSame(3, $guest->additionalGuests());
+        $this->assertSame('Plus three', $guest->additionalGuestsLabel());
+        $this->assertSame('Arrives after soundcheck', $guest->notes);
+        $this->assertSame(6, $this->remaining($performance));
+        $this->assertSame(0, TicketOrder::query()->count());
+        $this->assertSame(0, app(PerformanceCapacityService::class)->snapshot($performance->fresh())['paid_tickets']);
+        $this->assertTrue(TicketingAuditEntry::query()->where('action', 'guest_added')->exists());
+
+        $this->actingAs($director)
+            ->get($page)
+            ->assertOk()
+            ->assertSee('Riley Stone', false)
+            ->assertSee('riley@example.com', false)
+            ->assertSee('Plus three', false)
+            ->assertSee('4 admissions', false)
+            ->assertSee('Arrives after soundcheck', false)
+            ->assertSee('checked in 0', false)
+            ->assertSee('4 guest admissions allocated.', false);
+
+        $this->actingAs($director)
+            ->from($page)
+            ->patch(route('studio.performances.guests.update', [$performance, $guest]), [
+                'guest_list_entry_id' => $guest->id,
+                'guest_name' => 'Riley Stone',
+                'email' => 'riley@example.com',
+                'additional_guests' => 1,
+                'category' => 'Family',
+                'notes' => 'Arrives after soundcheck',
+            ])
+            ->assertRedirect($page)
+            ->assertSessionHas('guest_updated', 2);
+
+        $guest->refresh();
+        $this->assertSame(2, $guest->quantity);
+        $this->assertSame(8, $this->remaining($performance));
+
+        $this->actingAs($director)
+            ->from($page)
+            ->delete(route('studio.performances.guests.destroy', [$performance, $guest]))
+            ->assertRedirect($page)
+            ->assertSessionHas('guest_removed');
+
+        $this->assertSame(0, $performance->guestListEntries()->count());
+        $this->assertSame(10, $this->remaining($performance));
+        $this->assertTrue(TicketingAuditEntry::query()->where('action', 'guest_removed')->exists());
+
+        $this->actingAs($director)
+            ->get($page)
+            ->assertOk()
+            ->assertSee('No guests yet.', false)
+            ->assertDontSee('Riley Stone', false);
+    }
+
+    public function test_guest_allocation_cannot_exceed_capacity_or_completed_check_ins(): void
+    {
+        $director = $this->createDirectorUser();
+        $performance = $this->seedPerformance();
+        $page = route('studio.performances.ticketing.edit', $performance);
+        $this->saveTicketing($director, $performance, [
+            'capacity' => 4,
+            'complimentary_allocation' => 6,
+            'promotional_allocation' => 1,
+        ]);
+
+        $this->actingAs($director)->post(route('studio.performances.promos.store', $performance), [
+            'label' => 'Press',
+            'holder_name' => 'Alex',
+            'quantity' => 1,
+        ])->assertRedirect();
+
+        $this->actingAs($director)
+            ->from($page)
+            ->post(route('studio.performances.guests.store', $performance), [
+                'guest_name' => 'Riley Stone',
+                'additional_guests' => 3,
+            ])
+            ->assertSessionHas('guest_saved', 4);
+
+        $this->actingAs($director)
+            ->from($page)
+            ->post(route('studio.performances.guests.store', $performance), [
+                'guest_name' => 'Second guest',
+                'additional_guests' => 0,
+            ])
+            ->assertSessionHas('guest_error');
+
+        $this->assertSame(1, $performance->guestListEntries()->count());
+        $this->assertSame(0, $this->remaining($performance));
+        $this->assertSame('inactive', $performance->promotionalAllocations()->firstOrFail()->status);
+
+        $guest = $performance->guestListEntries()->firstOrFail();
+        $this->actingAs($director)
+            ->from($page)
+            ->patch(route('studio.performances.guests.update', [$performance, $guest]), [
+                'guest_list_entry_id' => $guest->id,
+                'guest_name' => 'Riley Stone',
+                'additional_guests' => 4,
+            ])
+            ->assertSessionHas('guest_error');
+
+        $guest->refresh();
+        $this->assertSame(4, $guest->quantity);
+
+        $this->actingAs($director)->post(route('studio.performances.door.check-in', $performance), [
+            'token' => $guest->public_id,
+            'quantity' => 2,
+        ])->assertSessionHas('door_success');
+
+        $this->actingAs($director)
+            ->get(route('studio.performances.door', $performance))
+            ->assertOk()
+            ->assertSee('Riley Stone', false)
+            ->assertSee('Plus three', false)
+            ->assertSee('allocated 4', false)
+            ->assertSee('checked in 2', false);
+
+        $this->actingAs($director)
+            ->from($page)
+            ->patch(route('studio.performances.guests.update', [$performance, $guest]), [
+                'guest_list_entry_id' => $guest->id,
+                'guest_name' => 'Riley Stone',
+                'additional_guests' => 0,
+            ])
+            ->assertSessionHas('guest_error');
+
+        $this->actingAs($director)
+            ->from($page)
+            ->delete(route('studio.performances.guests.destroy', [$performance, $guest]))
+            ->assertSessionHas('guest_error');
+
+        $guest->refresh();
+        $this->assertSame(4, $guest->quantity);
+        $this->assertSame(2, $guest->checkedInQuantity());
+
+        $this->actingAs($director)->post(route('studio.performances.door.check-in', $performance), [
+            'token' => $guest->public_id,
+            'quantity' => 2,
+        ])->assertSessionHas('door_success');
+
+        $this->actingAs($director)->post(route('studio.performances.door.check-in', $performance), [
+            'token' => $guest->public_id,
+            'quantity' => 1,
+        ])->assertSessionHas('door_notice');
+
+        $this->actingAs($director)
+            ->get($page)
+            ->assertOk()
+            ->assertSee('checked in 4', false)
+            ->assertSee('not yet arrived 0', false);
+
+        $this->assertSame(0, app(PerformanceCapacityService::class)->snapshot($performance->fresh())['paid_tickets']);
+        $this->assertSame(0, TicketOrder::query()->count());
+    }
+
+    public function test_guest_list_is_isolated_and_rejected_for_unauthorised_users(): void
+    {
+        $director = $this->createDirectorUser();
+        $musician = User::factory()->create();
+        $this->assignMusicianRole($musician);
+        $performance = $this->seedPerformance();
+        $other = $this->seedPerformance();
+        $this->saveTicketing($director, $performance, [
+            'capacity' => 10,
+            'complimentary_allocation' => 4,
+            'promotional_allocation' => 0,
+        ]);
+        $this->saveTicketing($director, $other, [
+            'capacity' => 10,
+            'complimentary_allocation' => 4,
+            'promotional_allocation' => 0,
+        ]);
+
+        $this->actingAs($director)->post(route('studio.performances.guests.store', $performance), [
+            'guest_name' => 'Riley Stone',
+            'email' => 'riley@example.com',
+            'additional_guests' => 3,
+        ])->assertSessionHas('guest_saved', 4);
+
+        $guest = $performance->guestListEntries()->firstOrFail();
+
+        $this->actingAs($director)->post(route('studio.performances.guests.store', $performance), [
+            'guest_name' => 'Someone else',
+            'email' => 'RILEY@example.com',
+            'quantity' => 1,
+        ])->assertSessionHas('guest_error', 'That email is already on the guest list.');
+
+        $this->actingAs($director)
+            ->get(route('studio.performances.ticketing.edit', $other))
+            ->assertOk()
+            ->assertDontSee('Riley Stone', false)
+            ->assertDontSee('riley@example.com', false);
+
+        $this->actingAs($director)
+            ->get(route('studio.performances.door', $other))
+            ->assertOk()
+            ->assertDontSee('Riley Stone', false);
+
+        $this->actingAs($director)
+            ->patch(route('studio.performances.guests.update', [$other, $guest]), [
+                'guest_name' => 'Changed',
+                'additional_guests' => 0,
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($director)
+            ->delete(route('studio.performances.guests.destroy', [$other, $guest]))
+            ->assertNotFound();
+
+        $this->actingAs($director)
+            ->post(route('studio.performances.door.check-in', $other), [
+                'token' => $guest->public_id,
+                'quantity' => 1,
+            ])
+            ->assertSessionHas('door_error');
+
+        $guest->refresh();
+        $this->assertSame('Riley Stone', $guest->guest_name);
+        $this->assertSame(4, $guest->quantity);
+        $this->assertSame(0, $guest->checkedInQuantity());
+        $this->assertSame(1, $performance->guestListEntries()->count());
+
+        $this->actingAs($musician)
+            ->post(route('studio.performances.guests.store', $performance), [
+                'guest_name' => 'Pat',
+                'additional_guests' => 0,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($musician)
+            ->patch(route('studio.performances.guests.update', [$performance, $guest]), [
+                'guest_name' => 'Pat',
+                'additional_guests' => 0,
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($musician)
+            ->delete(route('studio.performances.guests.destroy', [$performance, $guest]))
+            ->assertForbidden();
+
+        $this->app['auth']->guard()->logout();
+
+        $this->post(route('studio.performances.guests.store', $performance), [
+            'guest_name' => 'Pat',
+            'additional_guests' => 0,
+        ])->assertRedirect('/');
+
+        $this->assertSame(1, $performance->guestListEntries()->count());
+    }
+
+    public function test_guest_list_rejects_invalid_input_and_does_not_create_paid_revenue(): void
+    {
+        $director = $this->createDirectorUser();
+        $performance = $this->seedPerformance();
+        $page = route('studio.performances.ticketing.edit', $performance);
+        $this->saveTicketing($director, $performance, [
+            'capacity' => 10,
+            'complimentary_allocation' => 6,
+            'promotional_allocation' => 0,
+        ]);
+
+        $this->actingAs($director)->post(route('studio.performances.manual-admissions.store', $performance), [
+            'attendee_name' => 'Nia',
+            'quantity' => 1,
+        ])->assertSessionHas('manual_admission_saved');
+
+        $order = TicketOrder::query()->firstOrFail();
+
+        $this->actingAs($director)
+            ->from($page)
+            ->followingRedirects()
+            ->post(route('studio.performances.guests.store', $performance), [
+                'guest_name' => '',
+                'email' => 'not-an-email',
+                'additional_guests' => 20,
+            ])
+            ->assertOk()
+            ->assertSee('Guest list was not saved.', false)
+            ->assertSee('Enter the guest name.', false)
+            ->assertSee('Enter a valid email address.', false)
+            ->assertSee('A guest can include at most 19 additional admissions.', false);
+
+        $this->actingAs($director)
+            ->from($page)
+            ->post(route('studio.performances.guests.store', $performance), [
+                'guest_name' => 'Riley Stone',
+                'quantity' => 4,
+                'additional_guests' => 3,
+            ])
+            ->assertSessionHasErrors(['quantity', 'additional_guests']);
+
+        $this->assertSame(0, $performance->guestListEntries()->count());
+
+        $this->actingAs($director)->post(route('studio.performances.guests.store', $performance), [
+            'guest_name' => 'Riley Stone',
+            'additional_guests' => 3,
+        ])->assertSessionHas('guest_saved', 4);
+
+        $order->refresh();
+        $snapshot = app(PerformanceCapacityService::class)->snapshot($performance->fresh());
+        $this->assertSame(1, TicketOrder::query()->count());
+        $this->assertSame(0, $order->amount_minor);
+        $this->assertSame(TicketOrder::PAYMENT_NOT_APPLICABLE, $order->payment_status);
+        $this->assertSame(TicketOrder::CHANNEL_MANUAL, $order->channel);
+        $this->assertSame(0, $snapshot['paid_tickets']);
+        $this->assertSame(1, $snapshot['manual_admissions']);
+        $this->assertSame(4, $snapshot['guest_quantity']);
+        $this->assertSame(0, $snapshot['walk_ins']);
+        $this->assertNull($order->stripe_payment_intent_id);
     }
 
     public function test_promotional_party_supports_partial_check_in(): void

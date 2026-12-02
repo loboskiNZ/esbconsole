@@ -96,7 +96,7 @@
                     @forelse ($guests as $guest)
                         <li class="esb-studio__availability-item">
                             <span class="esb-studio__availability-name">{{ $guest->guest_name }}</span>
-                            <span class="esb-studio__availability-status">Allocated {{ $guest->quantity }} · checked in {{ $guest->checkedInQuantity() }} · not yet arrived {{ $guest->quantity - $guest->checkedInQuantity() }}</span>
+                            <span class="esb-studio__availability-status">{{ $guest->additionalGuestsLabel() }} · allocated {{ $guest->quantity }} · checked in {{ $guest->checkedInQuantity() }} · not yet arrived {{ $guest->quantity - $guest->checkedInQuantity() }}</span>
                             @if ($guest->checkedInQuantity() >= $guest->quantity)
                                 <span class="esb-studio__availability-notes">Already checked in · {{ $performance->ticketingConfiguration?->formatInstant($guest->checkIns->sortBy('checked_in_at')->first()?->checked_in_at) }}</span>
                             @else

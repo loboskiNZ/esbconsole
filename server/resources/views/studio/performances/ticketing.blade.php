@@ -44,10 +44,19 @@
                 <p class="esb-portal__success mb-4" role="status">Ticketing settings saved.</p>
             @endif
             @if (session('guest_saved'))
-                <p class="esb-portal__success mb-4" role="status">Guest added.</p>
+                <p class="esb-portal__success mb-4" role="status">Guest added. {{ (int) session('guest_saved') }} {{ (int) session('guest_saved') === 1 ? 'admission' : 'admissions' }} allocated.</p>
+            @endif
+            @if (session('guest_updated'))
+                <p class="esb-portal__success mb-4" role="status">Guest updated. {{ (int) session('guest_updated') }} {{ (int) session('guest_updated') === 1 ? 'admission' : 'admissions' }} allocated.</p>
             @endif
             @if (session('guest_removed'))
-                <p class="esb-portal__success mb-4" role="status">Guest removed.</p>
+                <p class="esb-portal__success mb-4" role="status">Guest removed. Those admissions are available again.</p>
+            @endif
+            @if (session('guest_error'))
+                <div class="esb-portal__error mb-4" role="alert">
+                    <p>Guest list was not saved.</p>
+                    <p>{{ session('guest_error') }}</p>
+                </div>
             @endif
             @if (session('promo_saved'))
                 <p class="esb-portal__success mb-4" role="status">Promotional tickets updated.</p>
@@ -63,7 +72,7 @@
             @endif
             @if ($errors->any())
                 <div class="esb-portal__error mb-4" role="alert">
-                    <p>Ticketing was not saved.</p>
+                    <p>{{ $errors->hasAny(['guest_name', 'email', 'quantity', 'additional_guests', 'category', 'notes']) ? 'Guest list was not saved.' : 'Ticketing was not saved.' }}</p>
                     <ul class="esb-studio__users-error-list">
                         @foreach ($errors->all() as $error)
                             <li>{{ $error }}</li>
@@ -259,28 +268,46 @@
             @if ($configuration?->enabled)
                 <section class="esb-portal__panel esb-studio__card esb-studio__show-section mt-4">
                     <h2 class="esb-studio__card-title">Guest list</h2>
+                    <p class="esb-studio__field-hint mt-3">{{ $capacity['guest_quantity'] }} guest {{ $capacity['guest_quantity'] === 1 ? 'admission' : 'admissions' }} allocated. Complimentary admissions are not payments.</p>
+                    @php($addingGuest = old('guest_list_entry_id') === null)
                     <form class="esb-studio__band-form-grid mt-4" method="POST" action="{{ route('studio.performances.guests.store', $performance) }}">
                         @csrf
                         <div>
                             <label class="esb-portal__label mb-2 block" for="guest-name">Guest name</label>
-                            <input id="guest-name" name="guest_name" type="text" class="esb-portal__input" required>
+                            <input id="guest-name" name="guest_name" type="text" class="esb-portal__input" value="{{ $addingGuest ? old('guest_name') : '' }}" required>
+                            @if ($addingGuest)
+                                @error('guest_name')
+                                    <p class="esb-portal__error mt-1">{{ $message }}</p>
+                                @enderror
+                            @endif
                         </div>
                         <div>
                             <label class="esb-portal__label mb-2 block" for="guest-email">Email</label>
-                            <input id="guest-email" name="email" type="email" class="esb-portal__input">
+                            <input id="guest-email" name="email" type="email" class="esb-portal__input" value="{{ $addingGuest ? old('email') : '' }}">
+                            @if ($addingGuest)
+                                @error('email')
+                                    <p class="esb-portal__error mt-1">{{ $message }}</p>
+                                @enderror
+                            @endif
                         </div>
                         <div>
-                            <label class="esb-portal__label mb-2 block" for="guest-quantity">Quantity</label>
-                            <input id="guest-quantity" name="quantity" type="number" min="1" value="1" class="esb-portal__input" required>
+                            <label class="esb-portal__label mb-2 block" for="guest-additional">Additional guests</label>
+                            <input id="guest-additional" name="additional_guests" type="number" min="0" max="19" inputmode="numeric" class="esb-portal__input" value="{{ $addingGuest ? old('additional_guests', '0') : '0' }}" required>
+                            <p class="esb-studio__field-hint mt-1">Plus one, plus two, or plus three. The named guest is included, so three additional guests allocate four admissions.</p>
+                            @if ($addingGuest)
+                                @error('additional_guests')
+                                    <p class="esb-portal__error mt-1">{{ $message }}</p>
+                                @enderror
+                            @endif
                         </div>
                         <div>
                             <label class="esb-portal__label mb-2 block" for="guest-category">Category</label>
-                            <input id="guest-category" name="category" type="text" class="esb-portal__input">
+                            <input id="guest-category" name="category" type="text" class="esb-portal__input" value="{{ $addingGuest ? old('category') : '' }}">
                             <p class="esb-studio__field-hint mt-1">A label for this performance, such as the band, a guest artist, festival, or media.</p>
                         </div>
                         <div>
                             <label class="esb-portal__label mb-2 block" for="guest-notes">Notes</label>
-                            <textarea id="guest-notes" name="notes" rows="2" class="esb-portal__input esb-studio__band-textarea"></textarea>
+                            <textarea id="guest-notes" name="notes" rows="2" class="esb-portal__input esb-studio__band-textarea">{{ $addingGuest ? old('notes') : '' }}</textarea>
                         </div>
                         <div>
                             <button type="submit" class="esb-portal__button esb-portal__button--primary">Add guest</button>
@@ -289,19 +316,54 @@
 
                     <ul class="esb-studio__availability-list mt-4">
                         @forelse ($guests as $guest)
+                            @php($editingGuest = (string) old('guest_list_entry_id') === (string) $guest->id)
                             <li class="esb-studio__availability-item">
-                                <span class="esb-studio__availability-name">{{ $guest->guest_name }} · allocated {{ $guest->quantity }} · checked in {{ $guest->checkedInQuantity() }} · not yet arrived {{ $guest->quantity - $guest->checkedInQuantity() }}</span>
-                                <span class="esb-studio__availability-status">{{ $guest->category ?: 'Guest' }}</span>
+                                <span class="esb-studio__availability-name">{{ $guest->guest_name }}</span>
+                                <span class="esb-studio__availability-status">{{ $guest->additionalGuestsLabel() }} · {{ $guest->quantity }} {{ $guest->quantity === 1 ? 'admission' : 'admissions' }} · checked in {{ $guest->checkedInQuantity() }} · not yet arrived {{ $guest->quantity - $guest->checkedInQuantity() }}</span>
+                                <span class="esb-studio__availability-notes">{{ $guest->category ?: 'Guest' }}</span>
                                 @if ($guest->email)
                                     <span class="esb-studio__availability-notes">{{ $guest->email }}</span>
                                 @endif
-                                @unless ($guest->checkedInQuantity() > 0)
+                                @if ($guest->notes)
+                                    <span class="esb-studio__availability-notes">{{ $guest->notes }}</span>
+                                @endif
+                                <form class="esb-studio__band-form-grid mt-3" method="POST" action="{{ route('studio.performances.guests.update', [$performance, $guest]) }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <input type="hidden" name="guest_list_entry_id" value="{{ $guest->id }}">
+                                    <div>
+                                        <label class="esb-portal__label mb-2 block" for="guest-name-{{ $guest->id }}">Guest name</label>
+                                        <input id="guest-name-{{ $guest->id }}" name="guest_name" type="text" class="esb-portal__input" value="{{ $editingGuest ? old('guest_name') : $guest->guest_name }}" required>
+                                    </div>
+                                    <div>
+                                        <label class="esb-portal__label mb-2 block" for="guest-email-{{ $guest->id }}">Email</label>
+                                        <input id="guest-email-{{ $guest->id }}" name="email" type="email" class="esb-portal__input" value="{{ $editingGuest ? old('email') : $guest->email }}">
+                                    </div>
+                                    <div>
+                                        <label class="esb-portal__label mb-2 block" for="guest-additional-{{ $guest->id }}">Additional guests</label>
+                                        <input id="guest-additional-{{ $guest->id }}" name="additional_guests" type="number" min="{{ max(0, $guest->checkedInQuantity() - 1) }}" max="19" inputmode="numeric" class="esb-portal__input" value="{{ $editingGuest ? old('additional_guests') : $guest->additionalGuests() }}" required>
+                                    </div>
+                                    <div>
+                                        <label class="esb-portal__label mb-2 block" for="guest-category-{{ $guest->id }}">Category</label>
+                                        <input id="guest-category-{{ $guest->id }}" name="category" type="text" class="esb-portal__input" value="{{ $editingGuest ? old('category') : $guest->category }}">
+                                    </div>
+                                    <div>
+                                        <label class="esb-portal__label mb-2 block" for="guest-notes-{{ $guest->id }}">Notes</label>
+                                        <textarea id="guest-notes-{{ $guest->id }}" name="notes" rows="2" class="esb-portal__input esb-studio__band-textarea">{{ $editingGuest ? old('notes') : $guest->notes }}</textarea>
+                                    </div>
+                                    <div>
+                                        <button type="submit" class="esb-portal__button esb-portal__button--secondary">Save guest</button>
+                                    </div>
+                                </form>
+                                @if ($guest->checkedInQuantity() > 0)
+                                    <p class="esb-studio__field-hint">Arrivals are recorded, so this allocation cannot be removed or reduced below {{ $guest->checkedInQuantity() }}.</p>
+                                @else
                                     <form method="POST" action="{{ route('studio.performances.guests.destroy', [$performance, $guest]) }}">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="esb-portal__button esb-portal__button--secondary">Remove</button>
                                     </form>
-                                @endunless
+                                @endif
                             </li>
                         @empty
                             <li class="esb-studio__card-body">No guests yet.</li>

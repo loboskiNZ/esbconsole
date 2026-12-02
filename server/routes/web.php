@@ -128,7 +128,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/studio/performances/{performance}/ticketing', [StudioPerformanceTicketingController::class, 'edit'])->name('studio.performances.ticketing.edit');
         Route::put('/studio/performances/{performance}/ticketing', [StudioPerformanceTicketingController::class, 'update'])->name('studio.performances.ticketing.update');
         Route::post('/studio/performances/{performance}/guests', [StudioPerformanceTicketingController::class, 'storeGuest'])->name('studio.performances.guests.store');
-        Route::delete('/studio/performances/{performance}/guests/{guestListEntry}', [StudioPerformanceTicketingController::class, 'destroyGuest'])->name('studio.performances.guests.destroy');
+        Route::patch('/studio/performances/{performance}/guests/{guestListEntry}', [StudioPerformanceTicketingController::class, 'updateGuest'])->name('studio.performances.guests.update')->scopeBindings();
+        Route::delete('/studio/performances/{performance}/guests/{guestListEntry}', [StudioPerformanceTicketingController::class, 'destroyGuest'])->name('studio.performances.guests.destroy')->scopeBindings();
         Route::post('/studio/performances/{performance}/promos', [StudioPerformanceTicketingController::class, 'storePromo'])->name('studio.performances.promos.store');
         Route::patch('/studio/performances/{performance}/promos/{promotionalAllocation}', [StudioPerformanceTicketingController::class, 'updatePromo'])->name('studio.performances.promos.update');
         Route::post('/studio/performances/{performance}/manual-admissions', [StudioPerformanceTicketingController::class, 'storeManualAdmission'])->name('studio.performances.manual-admissions.store');

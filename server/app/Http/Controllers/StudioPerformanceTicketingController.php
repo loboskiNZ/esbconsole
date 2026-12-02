@@ -6,6 +6,7 @@ use App\Exceptions\PerformanceTicketingException;
 use App\Http\Requests\StoreGuestListEntryRequest;
 use App\Http\Requests\StoreManualAdmissionRequest;
 use App\Http\Requests\StorePromotionalAllocationRequest;
+use App\Http\Requests\UpdateGuestListEntryRequest;
 use App\Http\Requests\UpdatePerformanceTicketingRequest;
 use App\Models\GuestListEntry;
 use App\Models\Performance;
@@ -86,12 +87,30 @@ class StudioPerformanceTicketingController extends Controller
         $portalPerformance = $performances->performanceForPortal($performance->id);
 
         try {
-            $attendance->addGuest($portalPerformance, $request->validatedPayload(), $request->user());
+            $entry = $attendance->addGuest($portalPerformance, $request->validatedPayload(), $request->user());
         } catch (PerformanceTicketingException $exception) {
-            return back()->with('ticketing_error', $exception->getMessage());
+            return back()->withInput()->with('guest_error', $exception->getMessage());
         }
 
-        return back()->with('guest_saved', true);
+        return back()->with('guest_saved', $entry->quantity);
+    }
+
+    public function updateGuest(
+        UpdateGuestListEntryRequest $request,
+        Performance $performance,
+        GuestListEntry $guestListEntry,
+        StudioPerformanceService $performances,
+        PerformanceAttendanceService $attendance,
+    ): RedirectResponse {
+        $portalPerformance = $performances->performanceForPortal($performance->id);
+
+        try {
+            $entry = $attendance->updateGuest($portalPerformance, $guestListEntry, $request->validatedPayload(), $request->user());
+        } catch (PerformanceTicketingException $exception) {
+            return back()->withInput()->with('guest_error', $exception->getMessage());
+        }
+
+        return back()->with('guest_updated', $entry->quantity);
     }
 
     public function destroyGuest(
@@ -106,7 +125,7 @@ class StudioPerformanceTicketingController extends Controller
         try {
             $attendance->removeGuest($portalPerformance, $guestListEntry, $request->user());
         } catch (PerformanceTicketingException $exception) {
-            return back()->with('ticketing_error', $exception->getMessage());
+            return back()->with('guest_error', $exception->getMessage());
         }
 
         return back()->with('guest_removed', true);

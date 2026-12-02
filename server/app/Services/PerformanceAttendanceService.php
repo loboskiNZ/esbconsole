@@ -34,32 +34,14 @@ class PerformanceAttendanceService
                 throw new PerformanceTicketingException('Enable ticketing before adding guests.');
             }
 
-            $email = $payload['email'];
-            if ($email !== null) {
-                $duplicate = GuestListEntry::query()
-                    ->where('performance_id', $performance->id)
-                    ->whereRaw('lower(email) = ?', [strtolower($email)])
-                    ->exists();
-
-                if ($duplicate) {
-                    throw new PerformanceTicketingException('That email is already on the guest list.');
-                }
-            }
-
-            $currentGuests = (int) GuestListEntry::query()->where('performance_id', $performance->id)->sum('quantity');
-            $nextGuests = $currentGuests + $payload['quantity'];
-
-            if ($nextGuests > (int) $configuration->complimentary_allocation) {
-                throw new PerformanceTicketingException('That guest party exceeds the complimentary allocation.');
-            }
-
-            $this->capacity->assertAdditionalFits($performance, $payload['quantity']);
+            $this->assertGuestEmailAvailable($performance, $payload['email']);
+            $this->assertGuestQuantityFits($performance, $configuration, $payload['quantity']);
 
             $entry = GuestListEntry::query()->create([
                 'public_id' => (string) Str::uuid(),
                 'performance_id' => $performance->id,
                 'guest_name' => $payload['guest_name'],
-                'email' => $email,
+                'email' => $payload['email'],
                 'quantity' => $payload['quantity'],
                 'category' => $payload['category'],
                 'notes' => $payload['notes'],
@@ -76,23 +58,96 @@ class PerformanceAttendanceService
         });
     }
 
+    /**
+     * @param  array{guest_name: string, email: ?string, quantity: int, category: ?string, notes: ?string}  $payload
+     */
+    public function updateGuest(Performance $performance, GuestListEntry $entry, array $payload, ?User $actor): GuestListEntry
+    {
+        if ($entry->performance_id !== $performance->id) {
+            throw new PerformanceTicketingException('That guest is not on this performance.');
+        }
+
+        return DB::transaction(function () use ($performance, $entry, $payload, $actor): GuestListEntry {
+            $configuration = $this->lockedConfiguration($performance);
+
+            if (! $configuration->enabled) {
+                throw new PerformanceTicketingException('Enable ticketing before changing guests.');
+            }
+
+            $locked = GuestListEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->performance_id !== $performance->id) {
+                throw new PerformanceTicketingException('That guest is not on this performance.');
+            }
+
+            $this->assertGuestEmailAvailable($performance, $payload['email'], $locked->id);
+
+            $arrived = (int) CheckIn::query()
+                ->where('guest_list_entry_id', $locked->id)
+                ->lockForUpdate()
+                ->sum('quantity');
+
+            if ($payload['quantity'] < $arrived) {
+                throw new PerformanceTicketingException(
+                    'Checked-in admissions cannot be removed. '.$arrived.' already arrived.'
+                );
+            }
+
+            $delta = $payload['quantity'] - $locked->quantity;
+
+            if ($delta > 0) {
+                $this->assertGuestQuantityFits($performance, $configuration, $delta);
+            }
+
+            $previousQuantity = $locked->quantity;
+            $locked->fill([
+                'guest_name' => $payload['guest_name'],
+                'email' => $payload['email'],
+                'quantity' => $payload['quantity'],
+                'category' => $payload['category'],
+                'notes' => $payload['notes'],
+            ])->save();
+
+            $this->audit($performance, $actor, 'guest_updated', $locked->getMorphClass(), $locked->id, [
+                'guest_name' => $locked->guest_name,
+                'quantity' => $locked->quantity,
+                'previous_quantity' => $previousQuantity,
+                'category' => $locked->category,
+            ]);
+
+            return $locked;
+        });
+    }
+
     public function removeGuest(Performance $performance, GuestListEntry $entry, ?User $actor): void
     {
         if ($entry->performance_id !== $performance->id) {
             throw new PerformanceTicketingException('That guest is not on this performance.');
         }
 
-        if ($entry->checkIns()->exists()) {
-            throw new PerformanceTicketingException('A guest with arrivals recorded cannot be removed.');
-        }
-
         DB::transaction(function () use ($performance, $entry, $actor): void {
-            $this->audit($performance, $actor, 'guest_removed', $entry->getMorphClass(), $entry->id, [
-                'guest_name' => $entry->guest_name,
-                'quantity' => $entry->quantity,
-                'category' => $entry->category,
+            $this->lockedConfiguration($performance);
+            $locked = GuestListEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->performance_id !== $performance->id) {
+                throw new PerformanceTicketingException('That guest is not on this performance.');
+            }
+
+            $arrived = (int) CheckIn::query()
+                ->where('guest_list_entry_id', $locked->id)
+                ->lockForUpdate()
+                ->sum('quantity');
+
+            if ($arrived > 0) {
+                throw new PerformanceTicketingException('A guest with arrivals recorded cannot be removed.');
+            }
+
+            $this->audit($performance, $actor, 'guest_removed', $locked->getMorphClass(), $locked->id, [
+                'guest_name' => $locked->guest_name,
+                'quantity' => $locked->quantity,
+                'category' => $locked->category,
             ]);
-            $entry->delete();
+            $locked->delete();
         });
     }
 
@@ -384,6 +439,34 @@ class PerformanceAttendanceService
             'checked_in_at' => now(),
             'checked_in_by' => $actor?->id,
         ]);
+    }
+
+    private function assertGuestEmailAvailable(Performance $performance, ?string $email, ?int $ignoreId = null): void
+    {
+        if ($email === null || $email === '') {
+            return;
+        }
+
+        $duplicate = GuestListEntry::query()
+            ->where('performance_id', $performance->id)
+            ->whereRaw('lower(email) = ?', [strtolower($email)])
+            ->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))
+            ->exists();
+
+        if ($duplicate) {
+            throw new PerformanceTicketingException('That email is already on the guest list.');
+        }
+    }
+
+    private function assertGuestQuantityFits(Performance $performance, PerformanceTicketingConfiguration $configuration, int $additional): void
+    {
+        $currentGuests = (int) GuestListEntry::query()->where('performance_id', $performance->id)->sum('quantity');
+
+        if ($currentGuests + $additional > (int) $configuration->complimentary_allocation) {
+            throw new PerformanceTicketingException('That guest party exceeds the complimentary allocation.');
+        }
+
+        $this->capacity->assertAdditionalFits($performance, $additional);
     }
 
     private function lockedConfiguration(Performance $performance): PerformanceTicketingConfiguration

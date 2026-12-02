@@ -38,6 +38,16 @@ class GuestListEntry extends Model
         return $this->hasMany(CheckIn::class);
     }
 
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'quantity' => 'integer',
+        ];
+    }
+
     public function checkedInQuantity(): int
     {
         if ($this->relationLoaded('checkIns')) {
@@ -45,5 +55,21 @@ class GuestListEntry extends Model
         }
 
         return (int) $this->checkIns()->sum('quantity');
+    }
+
+    public function additionalGuests(): int
+    {
+        return max(0, $this->quantity - 1);
+    }
+
+    public function additionalGuestsLabel(): string
+    {
+        return match ($this->additionalGuests()) {
+            0 => 'No additional guests',
+            1 => 'Plus one',
+            2 => 'Plus two',
+            3 => 'Plus three',
+            default => $this->additionalGuests().' additional guests',
+        };
     }
 }
