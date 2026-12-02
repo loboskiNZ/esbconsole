@@ -16,6 +16,8 @@ class TicketOrder extends Model
 
     public const CHANNEL_MANUAL = 'manual';
 
+    public const CHANNEL_GUEST = 'guest';
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_CONFIRMED = 'confirmed';

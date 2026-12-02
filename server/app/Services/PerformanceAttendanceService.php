@@ -50,6 +50,8 @@ class PerformanceAttendanceService
                 'created_by' => $actor?->id,
             ]);
 
+            $this->syncGuestTickets($performance, $entry, $configuration);
+
             $this->audit($performance, $actor, 'guest_added', $entry->getMorphClass(), $entry->id, [
                 'guest_name' => $entry->guest_name,
                 'quantity' => $entry->quantity,
@@ -68,9 +70,19 @@ class PerformanceAttendanceService
             return false;
         }
 
-        Mail::to($email)->send(new GuestListConfirmationMail($performance, $entry));
+        $this->ensureGuestTickets($performance, $entry);
+        Mail::to($email)->send(new GuestListConfirmationMail($performance, $entry->fresh()));
 
         return true;
+    }
+
+    public function ensureGuestTickets(Performance $performance, GuestListEntry $entry): void
+    {
+        DB::transaction(function () use ($performance, $entry): void {
+            $configuration = $this->lockedConfiguration($performance);
+            $locked = GuestListEntry::query()->whereKey($entry->id)->lockForUpdate()->firstOrFail();
+            $this->syncGuestTickets($performance, $locked, $configuration);
+        });
     }
 
     /**
@@ -120,6 +132,8 @@ class PerformanceAttendanceService
                 'notes' => $payload['notes'],
             ])->save();
 
+            $this->syncGuestTickets($performance, $locked, $configuration);
+
             $this->audit($performance, $actor, 'guest_updated', $locked->getMorphClass(), $locked->id, [
                 'guest_name' => $locked->guest_name,
                 'quantity' => $locked->quantity,
@@ -156,6 +170,7 @@ class PerformanceAttendanceService
                 'quantity' => $locked->quantity,
                 'category' => $locked->category,
             ]);
+            $this->cancelGuestTickets($locked);
             $locked->delete();
         });
     }
@@ -356,8 +371,30 @@ class PerformanceAttendanceService
                 return $this->arrivalResult('already', $locked->checkIn->checked_in_at, $label, 1, 1);
             }
 
+            $guestId = null;
+
+            if ($locked->order?->channel === TicketOrder::CHANNEL_GUEST) {
+                $guest = GuestListEntry::query()
+                    ->where('public_id', $locked->order->public_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($guest !== null) {
+                    $arrived = $this->lockedCheckedInQuantity('guest_list_entry_id', $guest->id);
+
+                    if ($arrived >= (int) $guest->quantity) {
+                        $firstAt = $guest->checkIns()->orderBy('checked_in_at')->value('checked_in_at');
+
+                        return $this->arrivalResult('already', $firstAt ? Carbon::parse($firstAt) : null, $label, (int) $guest->quantity, $arrived);
+                    }
+
+                    $guestId = $guest->id;
+                }
+            }
+
             $checkIn = $this->createCheckIn($performance, [
                 'ticket_id' => $locked->id,
+                'guest_list_entry_id' => $guestId,
                 'quantity' => 1,
             ], $actor);
 
@@ -454,6 +491,93 @@ class PerformanceAttendanceService
             ->lockForUpdate()
             ->pluck('quantity')
             ->sum();
+    }
+
+    private function syncGuestTickets(Performance $performance, GuestListEntry $guest, PerformanceTicketingConfiguration $configuration): void
+    {
+        $currency = $this->guestTicketCurrency($configuration);
+        $order = TicketOrder::query()->where('public_id', $guest->public_id)->first();
+
+        if ($order === null) {
+            $order = TicketOrder::query()->create([
+                'public_id' => $guest->public_id,
+                'performance_id' => $performance->id,
+                'channel' => TicketOrder::CHANNEL_GUEST,
+                'status' => TicketOrder::STATUS_CONFIRMED,
+                'payment_status' => TicketOrder::PAYMENT_NOT_APPLICABLE,
+                'amount_minor' => 0,
+                'currency' => $currency,
+                'quantity' => $guest->quantity,
+                'buyer_name' => $guest->guest_name,
+                'buyer_email' => $guest->email,
+            ]);
+        } else {
+            $order->fill([
+                'buyer_name' => $guest->guest_name,
+                'buyer_email' => $guest->email,
+                'quantity' => $guest->quantity,
+                'status' => TicketOrder::STATUS_CONFIRMED,
+                'payment_status' => TicketOrder::PAYMENT_NOT_APPLICABLE,
+                'amount_minor' => 0,
+            ])->save();
+        }
+
+        $valid = $order->tickets()->where('status', Ticket::STATUS_VALID)->orderBy('id')->get();
+
+        foreach ($valid as $ticket) {
+            $ticket->fill([
+                'attendee_name' => $guest->guest_name,
+                'attendee_email' => $guest->email,
+            ])->save();
+        }
+
+        $target = (int) $guest->quantity;
+
+        for ($issued = $valid->count(); $issued < $target; $issued++) {
+            Ticket::query()->create([
+                'public_id' => (string) Str::uuid(),
+                'ticket_order_id' => $order->id,
+                'performance_id' => $performance->id,
+                'amount_minor' => 0,
+                'currency' => $currency,
+                'status' => Ticket::STATUS_VALID,
+                'attendee_name' => $guest->guest_name,
+                'attendee_email' => $guest->email,
+            ]);
+        }
+
+        if ($valid->count() > $target) {
+            foreach ($valid->slice($target) as $ticket) {
+                if ($ticket->checkIn !== null) {
+                    continue;
+                }
+
+                $ticket->status = Ticket::STATUS_CANCELLED;
+                $ticket->save();
+            }
+        }
+    }
+
+    private function cancelGuestTickets(GuestListEntry $guest): void
+    {
+        $order = TicketOrder::query()->where('public_id', $guest->public_id)->first();
+
+        if ($order === null) {
+            return;
+        }
+
+        $order->tickets()->where('status', Ticket::STATUS_VALID)->update([
+            'status' => Ticket::STATUS_CANCELLED,
+        ]);
+        $order->status = TicketOrder::STATUS_CANCELLED;
+        $order->save();
+    }
+
+    private function guestTicketCurrency(PerformanceTicketingConfiguration $configuration): string
+    {
+        $currency = strtoupper(trim((string) $configuration->currency));
+
+        return strlen($currency) === 3 ? $currency : 'NZD';
     }
 
     private function assertGuestEmailAvailable(Performance $performance, ?string $email, ?int $ignoreId = null): void

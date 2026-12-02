@@ -114,7 +114,7 @@ Before and after activation, the production `migrations` table was 109 rows with
 
 ## Outstanding
 
-- Adding a guest who has an email address sends a complimentary guest-list confirmation through the existing Studio mail transport. Guests without an email are not mailed. Editing a guest does not send another message.
+- Adding a guest issues one complimentary ticket per admission and emails the same view and download links used for any other ticket. The public ticket page supplies the phone layout, branding, and scannable code. Those tickets are not paid revenue and are not counted twice against capacity.
 - The untracked Phase 2 migration remains outside this change and must not be executed against production.
 - Decision 315 wording is awaiting approval and is not part of this release.
 

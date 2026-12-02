@@ -118,6 +118,8 @@ class PerformanceCapacityService
 
                 if ($channel !== null) {
                     $query->where('channel', $channel);
+                } else {
+                    $query->where('channel', '!=', TicketOrder::CHANNEL_GUEST);
                 }
             })
             ->count();

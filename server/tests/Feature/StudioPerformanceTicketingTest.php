@@ -345,13 +345,16 @@ class StudioPerformanceTicketingTest extends TestCase
 
         Mail::assertSent(GuestListConfirmationMail::class, function (GuestListConfirmationMail $mail) use ($performance): bool {
             $html = $mail->render();
+            $ticket = $mail->tickets->first();
 
             return $mail->hasTo('riley@example.com')
-                && $mail->envelope()->subject === 'You\'re on the guest list for '.$performance->show->name
-                && str_contains($html, 'Riley Stone')
-                && str_contains($html, 'Plus three')
-                && str_contains($html, '4 admissions')
-                && str_contains($html, 'Give your name at the door.');
+                && $mail->tickets->count() === 4
+                && $mail->envelope()->subject === 'Your '.$performance->show->name.' tickets'
+                && $ticket !== null
+                && str_contains($html, 'You\'re in!')
+                && str_contains($html, $mail->ticketUrl($ticket))
+                && str_contains($html, $mail->ticketUrl($ticket, true))
+                && str_contains($html, 'Keep this handy for the door.');
         });
 
         $guest = $performance->guestListEntries()->firstOrFail();
@@ -362,7 +365,11 @@ class StudioPerformanceTicketingTest extends TestCase
         $this->assertSame('Plus three', $guest->additionalGuestsLabel());
         $this->assertSame('Arrives after soundcheck', $guest->notes);
         $this->assertSame(6, $this->remaining($performance));
-        $this->assertSame(0, TicketOrder::query()->count());
+        $guestOrder = TicketOrder::query()->where('public_id', $guest->public_id)->firstOrFail();
+        $this->assertSame(TicketOrder::CHANNEL_GUEST, $guestOrder->channel);
+        $this->assertSame(TicketOrder::PAYMENT_NOT_APPLICABLE, $guestOrder->payment_status);
+        $this->assertSame(0, $guestOrder->amount_minor);
+        $this->assertSame(4, $guestOrder->tickets()->where('status', Ticket::STATUS_VALID)->count());
         $this->assertSame(0, app(PerformanceCapacityService::class)->snapshot($performance->fresh())['paid_tickets']);
         $this->assertTrue(TicketingAuditEntry::query()->where('action', 'guest_added')->exists());
 
@@ -392,6 +399,7 @@ class StudioPerformanceTicketingTest extends TestCase
 
         $guest->refresh();
         $this->assertSame(2, $guest->quantity);
+        $this->assertSame(2, $guestOrder->tickets()->where('status', Ticket::STATUS_VALID)->count());
         $this->assertSame(8, $this->remaining($performance));
 
         $this->actingAs($director)
@@ -401,6 +409,7 @@ class StudioPerformanceTicketingTest extends TestCase
             ->assertSessionHas('guest_removed');
 
         $this->assertSame(0, $performance->guestListEntries()->count());
+        $this->assertSame(0, $guestOrder->tickets()->where('status', Ticket::STATUS_VALID)->count());
         $this->assertSame(10, $this->remaining($performance));
         $this->assertTrue(TicketingAuditEntry::query()->where('action', 'guest_removed')->exists());
 
@@ -408,7 +417,7 @@ class StudioPerformanceTicketingTest extends TestCase
             ->get($page)
             ->assertOk()
             ->assertSee('No guests yet.', false)
-            ->assertDontSee('Riley Stone', false);
+            ->assertSee('Cancelled', false);
     }
 
     public function test_guest_allocation_cannot_exceed_capacity_or_completed_check_ins(): void
@@ -509,7 +518,7 @@ class StudioPerformanceTicketingTest extends TestCase
             ->assertSee('not yet arrived 0', false);
 
         $this->assertSame(0, app(PerformanceCapacityService::class)->snapshot($performance->fresh())['paid_tickets']);
-        $this->assertSame(0, TicketOrder::query()->count());
+        $this->assertSame(1, TicketOrder::query()->where('channel', TicketOrder::CHANNEL_GUEST)->count());
     }
 
     public function test_guest_list_is_isolated_and_rejected_for_unauthorised_users(): void
@@ -657,7 +666,7 @@ class StudioPerformanceTicketingTest extends TestCase
 
         $order->refresh();
         $snapshot = app(PerformanceCapacityService::class)->snapshot($performance->fresh());
-        $this->assertSame(1, TicketOrder::query()->count());
+        $this->assertSame(2, TicketOrder::query()->count());
         $this->assertSame(0, $order->amount_minor);
         $this->assertSame(TicketOrder::PAYMENT_NOT_APPLICABLE, $order->payment_status);
         $this->assertSame(TicketOrder::CHANNEL_MANUAL, $order->channel);
