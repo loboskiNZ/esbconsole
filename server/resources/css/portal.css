@@ -3840,3 +3840,70 @@
         width: auto;
     }
 }
+
+.esb-studio__door-result {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    background: rgba(4, 3, 2, 0.78);
+    animation: esb-door-result-dismiss 0.35s ease 2.65s forwards;
+}
+
+.esb-studio__door-result[hidden] {
+    display: none;
+}
+
+.esb-studio__door-result-card {
+    width: min(100%, 28rem);
+    padding: 2rem 1.5rem;
+    border-radius: 1.25rem;
+    text-align: center;
+    box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, 0.45);
+}
+
+.esb-studio__door-result--admitted .esb-studio__door-result-card {
+    background: #146c43;
+    color: #f4fff8;
+}
+
+.esb-studio__door-result--already .esb-studio__door-result-card {
+    background: #8a5a00;
+    color: #fff8ea;
+}
+
+.esb-studio__door-result--invalid .esb-studio__door-result-card {
+    background: #8f1d2c;
+    color: #fff5f6;
+}
+
+.esb-studio__door-result-title {
+    margin: 0;
+    font-size: clamp(2.4rem, 8vw, 3.6rem);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.05;
+}
+
+.esb-studio__door-result-detail {
+    margin: 0.85rem 0 0;
+    font-size: 1.05rem;
+    line-height: 1.4;
+}
+
+@keyframes esb-door-result-dismiss {
+    to {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .esb-studio__door-result {
+        animation-duration: 0.01s;
+    }
+}

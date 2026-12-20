@@ -25,6 +25,44 @@
                 'showTicketing' => true,
             ])
 
+            @php
+                $doorResult = null;
+
+                if (session('door_success')) {
+                    $doorResult = [
+                        'tone' => 'admitted',
+                        'title' => 'Admitted',
+                        'detail' => session('door_success'),
+                    ];
+                } elseif (session('door_notice')) {
+                    $doorResult = [
+                        'tone' => 'already',
+                        'title' => 'Already admitted',
+                        'detail' => session('door_notice'),
+                    ];
+                } elseif (session('door_error')) {
+                    $doorResult = [
+                        'tone' => 'invalid',
+                        'title' => 'Not valid',
+                        'detail' => session('door_error'),
+                    ];
+                }
+            @endphp
+
+            @if ($doorResult)
+                <div
+                    id="door-result"
+                    class="esb-studio__door-result esb-studio__door-result--{{ $doorResult['tone'] }}"
+                    role="{{ $doorResult['tone'] === 'invalid' ? 'alert' : 'status' }}"
+                    aria-live="assertive"
+                >
+                    <div class="esb-studio__door-result-card">
+                        <p class="esb-studio__door-result-title">{{ $doorResult['title'] }}</p>
+                        <p class="esb-studio__door-result-detail">{{ $doorResult['detail'] }}</p>
+                    </div>
+                </div>
+            @endif
+
             @if (session('door_success'))
                 <p class="esb-portal__success mb-4" role="status">{{ session('door_success') }}</p>
             @endif

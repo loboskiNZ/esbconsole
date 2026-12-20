@@ -828,6 +828,57 @@ class StudioPerformanceTicketingTest extends TestCase
         ])->assertRedirect()->assertSessionHas('door_error', 'That ticket was not found for this performance.');
     }
 
+    public function test_door_check_in_shows_a_short_admission_result_overlay(): void
+    {
+        $director = $this->createDirectorUser();
+        $performance = $this->seedPerformance();
+        $this->saveTicketing($director, $performance, [
+            'capacity' => 10,
+            'complimentary_allocation' => 0,
+            'promotional_allocation' => 0,
+        ]);
+        $this->actingAs($director)->post(route('studio.performances.manual-admissions.store', $performance), [
+            'attendee_name' => 'Ada',
+            'quantity' => 1,
+        ])->assertRedirect();
+
+        $ticket = Ticket::query()->firstOrFail();
+
+        $this->actingAs($director)
+            ->get(route('studio.performances.door', $performance))
+            ->assertOk()
+            ->assertDontSee('id="door-result"', false);
+
+        $this->actingAs($director)
+            ->followingRedirects()
+            ->post(route('studio.performances.door.check-in', $performance), [
+                'token' => $ticket->public_id,
+            ])
+            ->assertOk()
+            ->assertSee('id="door-result"', false)
+            ->assertSee('Admitted')
+            ->assertSee('Ada');
+
+        $this->actingAs($director)
+            ->followingRedirects()
+            ->post(route('studio.performances.door.check-in', $performance), [
+                'token' => $ticket->public_id,
+            ])
+            ->assertOk()
+            ->assertSee('id="door-result"', false)
+            ->assertSee('Already admitted');
+
+        $this->actingAs($director)
+            ->followingRedirects()
+            ->post(route('studio.performances.door.check-in', $performance), [
+                'token' => 'not-a-ticket',
+            ])
+            ->assertOk()
+            ->assertSee('id="door-result"', false)
+            ->assertSee('Not valid')
+            ->assertSee('That ticket was not found for this performance.');
+    }
+
     public function test_ticket_cannot_be_checked_in_twice_or_when_cancelled(): void
     {
         $director = $this->createDirectorUser();

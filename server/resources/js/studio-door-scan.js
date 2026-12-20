@@ -158,6 +158,30 @@ export function bootDoorScanner(doc = document) {
     });
 }
 
+export function bootDoorResult(doc = document) {
+    const result = doc.getElementById('door-result');
+
+    if (!result) {
+        return;
+    }
+
+    const dismiss = () => {
+        result.hidden = true;
+    };
+
+    result.addEventListener('click', dismiss);
+    doc.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            dismiss();
+        }
+    });
+    window.setTimeout(dismiss, 3000);
+}
+
 if (typeof document !== 'undefined' && document.getElementById('door-check-in')) {
     bootDoorScanner(document);
+}
+
+if (typeof document !== 'undefined' && document.getElementById('door-result')) {
+    bootDoorResult(document);
 }
