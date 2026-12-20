@@ -750,6 +750,33 @@ class StudioPerformanceTicketingTest extends TestCase
             ->assertSee('Name, email, or ticket code')
             ->assertSee('Nia')
             ->assertDontSee('Riley');
+
+        $ticket = Ticket::query()->where('attendee_name', 'Nia')->firstOrFail();
+
+        $this->actingAs($director)
+            ->get(route('studio.performances.door', ['performance' => $performance, 'q' => $ticket->public_id]))
+            ->assertOk()
+            ->assertSee('Nia')
+            ->assertSee($ticket->public_id);
+    }
+
+    public function test_door_check_in_with_a_guest_name_returns_not_found_instead_of_failing(): void
+    {
+        $director = $this->createDirectorUser();
+        $performance = $this->seedPerformance();
+        $this->saveTicketing($director, $performance, [
+            'capacity' => 10,
+            'complimentary_allocation' => 0,
+            'promotional_allocation' => 0,
+        ]);
+        $this->actingAs($director)->post(route('studio.performances.manual-admissions.store', $performance), [
+            'attendee_name' => 'Hyram',
+            'quantity' => 1,
+        ])->assertRedirect();
+
+        $this->actingAs($director)->post(route('studio.performances.door.check-in', $performance), [
+            'token' => 'hyram',
+        ])->assertRedirect()->assertSessionHas('door_error', 'That ticket was not found for this performance.');
     }
 
     public function test_door_page_offers_qr_scanning_as_an_input_for_the_existing_check_in(): void

@@ -323,31 +323,35 @@ class PerformanceAttendanceService
             throw new PerformanceTicketingException('Check in at least one person.');
         }
 
-        $ticket = Ticket::query()
-            ->where('performance_id', $performance->id)
-            ->where('public_id', $token)
-            ->first();
+        // Ticket, guest, and promo public IDs are UUID columns. A name typed into
+        // the door field must not be bound to those columns on PostgreSQL.
+        if (Str::isUuid($token)) {
+            $ticket = Ticket::query()
+                ->where('performance_id', $performance->id)
+                ->where('public_id', $token)
+                ->first();
 
-        if ($ticket !== null) {
-            return $this->checkInTicket($performance, $ticket, $actor);
-        }
+            if ($ticket !== null) {
+                return $this->checkInTicket($performance, $ticket, $actor);
+            }
 
-        $guest = GuestListEntry::query()
-            ->where('performance_id', $performance->id)
-            ->where('public_id', $token)
-            ->first();
+            $guest = GuestListEntry::query()
+                ->where('performance_id', $performance->id)
+                ->where('public_id', $token)
+                ->first();
 
-        if ($guest !== null) {
-            return $this->checkInParty($performance, $guest, $quantity, $actor);
-        }
+            if ($guest !== null) {
+                return $this->checkInParty($performance, $guest, $quantity, $actor);
+            }
 
-        $promo = PromotionalAllocation::query()
-            ->where('performance_id', $performance->id)
-            ->where('public_id', $token)
-            ->first();
+            $promo = PromotionalAllocation::query()
+                ->where('performance_id', $performance->id)
+                ->where('public_id', $token)
+                ->first();
 
-        if ($promo !== null) {
-            return $this->checkInParty($performance, $promo, $quantity, $actor);
+            if ($promo !== null) {
+                return $this->checkInParty($performance, $promo, $quantity, $actor);
+            }
         }
 
         throw new PerformanceTicketingException('That ticket was not found for this performance.');

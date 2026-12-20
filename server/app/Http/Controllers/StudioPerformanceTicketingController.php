@@ -23,6 +23,7 @@ use App\Services\Ticketing\PrivateOfferLink;
 use App\Support\Iso4217;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class StudioPerformanceTicketingController extends Controller
@@ -244,8 +245,13 @@ class StudioPerformanceTicketingController extends Controller
                 ->when($query !== '', function ($builder) use ($query): void {
                     $builder->where(function ($inner) use ($query): void {
                         $inner->where('attendee_name', 'like', '%'.$query.'%')
-                            ->orWhere('attendee_email', 'like', '%'.$query.'%')
-                            ->orWhere('public_id', $query);
+                            ->orWhere('attendee_email', 'like', '%'.$query.'%');
+
+                        // tickets.public_id is a UUID column. Binding a name or email
+                        // makes PostgreSQL reject the query with a 500.
+                        if (Str::isUuid($query)) {
+                            $inner->orWhere('public_id', $query);
+                        }
                     });
                 })
                 ->orderBy('attendee_name')
